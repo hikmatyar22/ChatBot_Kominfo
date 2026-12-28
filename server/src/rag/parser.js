@@ -1,0 +1,949 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const cheerio = require('cheerio');
+const pdfParse = require('pdf-parse');
+const mammoth = require('mammoth');
+const { normalizeText, chunkText, tokenize } = require('./chunker');
+
+const BROWSER_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  Accept:
+    'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7',
+  'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+};
+
+const SKIP_LINK_EXT_RE =
+  /\.(jpg|jpeg|png|gif|webp|svg|ico|pdf|zip|rar|7z|mp4|mp3|avi|mov|css|js|xml|woff2?|ttf|eot|doc|docx|xls|xlsx|ppt|pptx)(\?|$)/i;
+
+const SKIP_LINK_PATH_RE =
+  /\/(wp-admin|wp-login|wp-json|wp-includes|wp-content|feed|comments|cart|checkout|login|register|logout|tag\/|author\/)/i;
+
+const PRIORITY_PATH_RE =
+  /(profil|tentang|about|layanan|pelayanan|service|informasi|ppid|faq|kontak|contact|pengaduan|lapor|berita|pengumuman|jadwal|syarat|prosedur|wisata|visi|misi|struktur)/i;
+
+function normalizeUrlInput(rawUrl) {
+  let clean = String(rawUrl || '').trim();
+  // Strip common trailing punctuation when extracted from prose
+  clean = clean.replace(/[.,;!?)\]]+$/, '');
+  if (!clean) return '';
+  if (!/^https?:\/\//i.test(clean)) {
+    clean = `https://${clean}`;
+  }
+  return clean;
+}
+
+function isBlockedInternalHost(hostname) {
+  if (process.env.SIDA_ALLOW_LOCAL_CRAWL === 'true') return false;
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !h ||
+    h === 'localhost' ||
+    h === '0.0.0.0' ||
+    h === '::1' ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal') ||
+    h.startsWith('127.') ||
+    h.startsWith('10.') ||
+    h.startsWith('169.254.') ||
+    h.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+    h.startsWith('fc') ||
+    h.startsWith('fd') ||
+    h.startsWith('fe80:')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function validateAndParseUrl(rawUrl) {
+  const normalized = normalizeUrlInput(rawUrl);
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(normalized);
+  } catch {
+    throw new Error('Format URL tidak valid. Contoh: https://slemankab.go.id');
+  }
+
+  if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+    throw new Error('Hanya protokol http:// dan https:// yang diperbolehkan.');
+  }
+
+  if (isBlockedInternalHost(parsedUrl.hostname)) {
+    throw new Error(
+      'URL alamat jaringan lokal/internal tidak diperbolehkan demi keamanan server (proteksi SSRF).'
+    );
+  }
+
+  return parsedUrl;
+}
+
+/**
+ * Extracts readable text from an uploaded file (PDF, DOCX, TXT, MD, CSV, JSON, HTML).
+ */
+async function extractTextFromFile(filePath, originalName = '') {
+  const ext = path.extname(originalName || filePath).toLowerCase();
+
+  if (ext === '.pdf') {
+    const buffer = fs.readFileSync(filePath);
+    const data = await pdfParse(buffer);
+    return normalizeText(data.text || '');
+  }
+
+  if (ext === '.docx') {
+    const result = await mammoth.extractRawText({ path: filePath });
+    return normalizeText(result.value || '');
+  }
+
+  if (['.txt', '.md', '.csv', '.json', '.html', '.htm'].includes(ext)) {
+    const raw = fs.readFileSync(filePath, 'utf8');
+    if (ext === '.html' || ext === '.htm') {
+      return extractCleanHtmlText(raw).content;
+    }
+    return normalizeText(raw);
+  }
+
+  throw new Error(
+    `Format file "${ext || 'tidak dikenal'}" belum didukung. Gunakan PDF, DOCX, TXT, MD, atau CSV.`
+  );
+}
+
+/**
+ * Collects unique same-domain internal links BEFORE navigation elements are stripped.
+ */
+function extractLinksFromHtml(html, baseUrl) {
+  const $ = cheerio.load(html);
+  const base = new URL(baseUrl);
+  const seen = new Set();
+  const links = [];
+
+  $('a[href]').each((_, el) => {
+    const href = String($(el).attr('href') || '').trim();
+    if (
+      !href ||
+      href.startsWith('#') ||
+      href.startsWith('mailto:') ||
+      href.startsWith('tel:') ||
+      href.startsWith('javascript:')
+    ) {
+      return;
+    }
+    let resolved;
+    try {
+      resolved = new URL(href, base);
+    } catch {
+      return;
+    }
+
+    if (!['http:', 'https:'].includes(resolved.protocol)) return;
+    if (resolved.hostname.toLowerCase() !== base.hostname.toLowerCase()) return;
+
+    resolved.hash = '';
+    const full = resolved.toString().replace(/\/+$/, '');
+    const baseClean = base.toString().replace(/#.*$/, '').replace(/\/+$/, '');
+    if (full === baseClean) return;
+    if (SKIP_LINK_EXT_RE.test(resolved.pathname)) return;
+    if (SKIP_LINK_PATH_RE.test(resolved.pathname)) return;
+    if (seen.has(full)) return;
+
+    const anchorText = $(el).text().replace(/\s+/g, ' ').trim();
+    const fallbackLabel = decodeURIComponent(resolved.pathname)
+      .replace(/[-_/]+/g, ' ')
+      .trim();
+    const label = (anchorText || fallbackLabel || full).slice(0, 140);
+    if (label.length < 2) return;
+
+    seen.add(full);
+    links.push({ title: label, url: full });
+  });
+
+  return links.slice(0, 80);
+}
+
+/**
+ * Extracts clean title and main readable text from HTML markup.
+ * Uses smart fallback from semantic main container -> cleaned body -> meta description.
+ */
+function extractCleanHtmlText(html) {
+  const $ = cheerio.load(html);
+  const title =
+    $('title').first().text().trim() ||
+    $('meta[property="og:title"]').attr('content')?.trim() ||
+    $('h1').first().text().trim() ||
+    'Halaman Website';
+
+  const metaDesc =
+    $('meta[name="description"]').attr('content')?.trim() ||
+    $('meta[property="og:description"]').attr('content')?.trim() ||
+    '';
+
+  // Strip strictly non-readable technical elements
+  $('script, style, noscript, iframe, svg, canvas, template, form, .cookie, .popup, .modal').remove();
+
+  function collectLinesFromRoot(rootEl) {
+    const seen = new Set();
+    const out = [];
+    rootEl.find('h1, h2, h3, h4, h5, p, li, td, th, blockquote, dt, dd').each((_, el) => {
+      const txt = $(el).text().replace(/\s+/g, ' ').trim();
+      if (txt.length >= 12 && !seen.has(txt)) {
+        seen.add(txt);
+        out.push(txt);
+      }
+    });
+    return out;
+  }
+
+  // Try semantic main content first
+  const mainContainer = $(
+    'main, article, .entry-content, .post-content, .page-content, #content, .content'
+  ).first();
+
+  let lines = [];
+  if (mainContainer.length) {
+    lines = collectLinesFromRoot(mainContainer);
+  }
+
+  // Fallback to cleaned body if semantic container was empty/tiny (e.g., widget card or page builder)
+  const mainJoined = lines.join('\n\n');
+  if (mainJoined.length < 220) {
+    $('nav, footer, aside').remove();
+    const bodyLines = collectLinesFromRoot($('body'));
+    if (bodyLines.join('\n\n').length > mainJoined.length) {
+      lines = bodyLines;
+    }
+  }
+
+  // Last-resort raw body text for div-only layouts
+  let content = normalizeText(
+    lines.length > 0 ? lines.join('\n\n') : $('body').text().replace(/\s+/g, ' ')
+  );
+
+  if (metaDesc && !content.toLowerCase().includes(metaDesc.toLowerCase().slice(0, 40))) {
+    content = normalizeText(`${metaDesc}\n\n${content}`);
+  }
+
+  // Cap single page extraction at 60,000 chars to support multi-tab/rich websites
+  if (content.length > 60000) {
+    content = content.slice(0, 60000);
+  }
+
+  return { title, content };
+}
+
+/**
+ * Extracts compact readable lines from an HTML fragment (including flex/div rows like "ONIC 1st" or "Finals MVP Kairi").
+ */
+function extractReadableFragment(htmlFragment) {
+  const $ = cheerio.load(String(htmlFragment || ''));
+  $('script, style, noscript, iframe, svg, video, audio, img').remove();
+
+  // Add clean line breaks after block containers so flex/table rows stay grouped on one line
+  const lines = [];
+  const seen = new Set();
+
+  function walkBlock(el) {
+    const $el = $(el);
+    const children = $el.children();
+    const hasBlockChild = children.toArray().some((ch) => {
+      const tag = (ch.tagName || '').toLowerCase();
+      return ['div', 'section', 'article', 'ul', 'ol', 'li', 'table', 'tr', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag);
+    });
+
+    const className = String($el.attr('class') || '');
+    const isRowContainer =
+      /\bd-flex\b|\bflex\b|\brow\b|\bitem\b|\brank\b/i.test(className) &&
+      $el.text().replace(/\s+/g, ' ').trim().length <= 120;
+
+    if (!hasBlockChild || isRowContainer) {
+      const txt = $el.text().replace(/\s+/g, ' ').trim();
+      if (txt.length >= 2 && !seen.has(txt)) {
+        seen.add(txt);
+        lines.push(txt);
+      }
+      return;
+    }
+
+    children.each((_, ch) => walkBlock(ch));
+  }
+
+  $('body').children().each((_, ch) => walkBlock(ch));
+
+  if (lines.length === 0) {
+    const fallback = $('body').text().replace(/\s+/g, ' ').trim();
+    return fallback;
+  }
+  return normalizeText(lines.join('\n'));
+}
+
+/**
+ * Extracts text from embedded structured JSON scripts (Next.js __NEXT_DATA__, JSON-LD)
+ * AND automatically discovers/fetches same-domain GET AJAX tab loaders (e.g. $.ajax({ url, method: 'GET', data: { key: arg } })).
+ */
+async function extractDynamicAjaxContent(html, pageUrl, signal) {
+  const base = new URL(pageUrl);
+  const $ = cheerio.load(html);
+  const sections = [];
+
+  // 1. Check JSON-LD structured data if informative
+  $('script[type="application/ld+json"]').each((_, el) => {
+    try {
+      const parsed = JSON.parse($(el).text() || '{}');
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      for (const item of items) {
+        if (item?.description && String(item.description).length >= 30) {
+          sections.push(`${item.name || item.headline || ''}\n${item.description}`.trim());
+        }
+      }
+    } catch {
+      // ignore invalid JSON-LD
+    }
+  });
+
+  // 2. Discover inline same-domain GET AJAX tab/data loaders
+  const inlineScripts = [];
+  $('script:not([src])').each((_, el) => {
+    const code = $(el).html() || '';
+    if (code.length > 30) inlineScripts.push(code);
+  });
+
+  const combinedScripts = inlineScripts.join('\n');
+  const endpointsToFetch = [];
+  const seenUrls = new Set();
+
+  // Pattern A: function fnName(argName) { ... $.ajax({ url: "...", method/type: "GET", data: { paramKey: argName } }) ... }
+  const fnAjaxRe =
+    /function\s+([a-zA-Z0-9_$]+)\s*\(\s*([a-zA-Z0-9_$]+)\s*\)\s*\{[\s\S]{0,1200}?\$\.ajax\s*\(\s*\{([\s\S]{0,600}?)\}\s*\)/g;
+  let match;
+  while ((match = fnAjaxRe.exec(combinedScripts)) !== null) {
+    const [, fnName, argName, ajaxBody] = match;
+    const urlMatch = ajaxBody.match(/url\s*:\s*["'`]([^"'`]+)["'`]/i);
+    if (!urlMatch) continue;
+    const methodMatch = ajaxBody.match(/(?:method|type)\s*:\s*["'`]([^"'`]+)["'`]/i);
+    const method = (methodMatch ? methodMatch[1] : 'GET').toUpperCase();
+    if (method !== 'GET') continue;
+
+    let endpoint;
+    try {
+      endpoint = new URL(urlMatch[1], base);
+    } catch {
+      continue;
+    }
+    if (endpoint.hostname.toLowerCase() !== base.hostname.toLowerCase()) continue;
+    if (isBlockedInternalHost(endpoint.hostname)) continue;
+
+    // Extract parameter name mapped to argName
+    const paramMatch = ajaxBody.match(
+      new RegExp(`([a-zA-Z0-9_]+)\\s*:\\s*${argName}\\b`)
+    );
+    const paramKey = paramMatch ? paramMatch[1] : argName;
+
+    // Find all literal values passed to fnName('val') / fnName("val") / fnName(16) in HTML
+    const callRe = new RegExp(
+      `\\b${fnName}\\s*\\(\\s*["']?([a-zA-Z0-9_-]{1,32})["']?\\s*\\)`,
+      'g'
+    );
+    const argValues = [];
+    const seenArgs = new Set();
+    let cMatch;
+    while ((cMatch = callRe.exec(html)) !== null) {
+      const val = cMatch[1];
+      if (!seenArgs.has(val)) {
+        seenArgs.add(val);
+        argValues.push(val);
+      }
+      if (argValues.length >= 18) break;
+    }
+
+    for (const val of argValues) {
+      const target = new URL(endpoint.toString());
+      target.searchParams.set(paramKey, val);
+      const uStr = target.toString();
+      if (!seenUrls.has(uStr)) {
+        seenUrls.add(uStr);
+        endpointsToFetch.push(uStr);
+      }
+    }
+  }
+
+  // Pattern B: Direct same-domain fetch('/api/...') or $.get('/api/...') with no dynamic vars
+  const directGetRe =
+    /(?:\$\.get|fetch)\s*\(\s*["'`]((?:https?:\/\/[^"'`]+|\/[^"'`]+))["'`]\s*[,)]/g;
+  while ((match = directGetRe.exec(combinedScripts)) !== null) {
+    if (endpointsToFetch.length >= 20) break;
+    try {
+      const target = new URL(match[1], base);
+      if (target.hostname.toLowerCase() !== base.hostname.toLowerCase()) continue;
+      if (isBlockedInternalHost(target.hostname)) continue;
+      if (SKIP_LINK_EXT_RE.test(target.pathname)) continue;
+      const uStr = target.toString();
+      if (!seenUrls.has(uStr)) {
+        seenUrls.add(uStr);
+        endpointsToFetch.push(uStr);
+      }
+    } catch {
+      // ignore invalid relative URL
+    }
+  }
+
+  if (endpointsToFetch.length > 0) {
+    // Fetch discovered same-domain AJAX endpoints in small parallel batches
+    const BATCH = 5;
+    for (let i = 0; i < endpointsToFetch.length; i += BATCH) {
+      const slice = endpointsToFetch.slice(i, i + BATCH);
+      const results = await Promise.all(
+        slice.map(async (u) => {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 6000);
+          try {
+            const r = await fetch(u, {
+              signal: signal?.aborted ? signal : ctrl.signal,
+              headers: {
+                ...BROWSER_HEADERS,
+                'X-Requested-With': 'XMLHttpRequest',
+                Referer: pageUrl,
+              },
+            });
+            if (!r.ok) return '';
+            const ctype = (r.headers.get('content-type') || '').toLowerCase();
+            const raw = await r.text();
+            if (ctype.includes('json') || raw.trim().startsWith('{') || raw.trim().startsWith('[')) {
+              try {
+                const parsed = JSON.parse(raw);
+                const pieces = [];
+                const collectFromObj = (obj, depth = 0) => {
+                  if (depth > 3 || obj == null) return;
+                  if (typeof obj === 'string') {
+                    if (/<[a-z][\s\S]*>/i.test(obj)) {
+                      const clean = extractReadableFragment(obj);
+                      if (clean.length >= 10) pieces.push(clean);
+                    } else if (obj.length >= 3 && !/^https?:\/\//i.test(obj)) {
+                      pieces.push(obj);
+                    }
+                  } else if (Array.isArray(obj)) {
+                    obj.slice(0, 30).forEach((it) => collectFromObj(it, depth + 1));
+                  } else if (typeof obj === 'object') {
+                    for (const [k, v] of Object.entries(obj)) {
+                      if (/video|image|banner|avatar|logo|icon|thumb|token|status/i.test(k)) continue;
+                      collectFromObj(v, depth + 1);
+                    }
+                  }
+                };
+                collectFromObj(parsed);
+                return pieces.join('\n');
+              } catch {
+                return extractReadableFragment(raw);
+              }
+            }
+            return extractReadableFragment(raw);
+          } catch {
+            return '';
+          } finally {
+            clearTimeout(t);
+          }
+        })
+      );
+
+      for (const txt of results) {
+        if (txt && txt.trim().length >= 15) {
+          sections.push(txt.trim());
+        }
+      }
+    }
+  }
+
+  return normalizeText(sections.join('\n\n'));
+}
+
+/**
+ * WordPress REST API fallback when a site's HTML is JS-rendered or thin.
+ */
+async function tryFetchWordPressFallback(origin, signal) {
+  try {
+    const [pagesRes, postsRes] = await Promise.all([
+      fetch(`${origin}/wp-json/wp/v2/pages?per_page=5`, {
+        signal,
+        headers: BROWSER_HEADERS,
+      }).catch(() => null),
+      fetch(`${origin}/wp-json/wp/v2/posts?per_page=5`, {
+        signal,
+        headers: BROWSER_HEADERS,
+      }).catch(() => null),
+    ]);
+
+    const sections = [];
+    const links = [];
+
+    for (const r of [pagesRes, postsRes]) {
+      if (!r || !r.ok) continue;
+      const items = await r.json().catch(() => null);
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        const t = cheerio.load(item?.title?.rendered || '').text().trim();
+        const body = cheerio.load(item?.content?.rendered || item?.excerpt?.rendered || '').text().replace(/\s+/g, ' ').trim();
+        if (t && body) {
+          sections.push(`${t}\n${body.slice(0, 1200)}`);
+        }
+        if (item?.link && t) {
+          links.push({ title: t, url: String(item.link).replace(/\/+$/, '') });
+        }
+      }
+    }
+
+    if (sections.length > 0) {
+      return { content: normalizeText(sections.join('\n\n')), links };
+    }
+  } catch {
+    // ignore fallback errors
+  }
+  return null;
+}
+
+/**
+ * Fetches a remote website URL and extracts clean readable text + internal same-domain links.
+ */
+async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
+  const parsedUrl = validateAndParseUrl(rawUrl);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(parsedUrl.toString(), {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: BROWSER_HEADERS,
+    });
+
+    if (!res.ok) {
+      throw new Error(`Website merespons dengan status HTTP ${res.status}`);
+    }
+
+    const finalUrl = res.url || parsedUrl.toString();
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const body = await res.text();
+
+    if (contentType.includes('text/plain') || contentType.includes('application/json')) {
+      return {
+        url: finalUrl,
+        title: parsedUrl.hostname + parsedUrl.pathname,
+        content: normalizeText(body).slice(0, 35000),
+        links: [],
+      };
+    }
+
+    const links = extractLinksFromHtml(body, finalUrl);
+    const extracted = extractCleanHtmlText(body);
+
+    // Also inspect dynamic inline AJAX tab/data loaders (e.g., interactive season/service tabs)
+    let dynamicContent = '';
+    try {
+      dynamicContent = await extractDynamicAjaxContent(body, finalUrl, controller.signal);
+    } catch {
+      dynamicContent = '';
+    }
+
+    let combinedContent = normalizeText(
+      [extracted.content, dynamicContent].filter(Boolean).join('\n\n')
+    );
+
+    if (!combinedContent || combinedContent.length < 40) {
+      const wpFallback = await tryFetchWordPressFallback(parsedUrl.origin, controller.signal);
+      if (wpFallback && wpFallback.content.length >= 40) {
+        return {
+          url: finalUrl,
+          title: extracted.title || parsedUrl.hostname,
+          content: wpFallback.content,
+          links: wpFallback.links.length ? wpFallback.links : links,
+        };
+      }
+      throw new Error(
+        'Konten teks tidak berhasil diekstrak dari halaman tersebut (kemungkinan memerlukan JavaScript penuh atau dilindungi firewall).'
+      );
+    }
+
+    if (combinedContent.length > 60000) {
+      combinedContent = combinedContent.slice(0, 60000);
+    }
+
+    return {
+      url: finalUrl,
+      title: extracted.title,
+      content: combinedContent,
+      links,
+    };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error(`Waktu koneksi ke URL habis (timeout ${Math.round(timeoutMs / 1000)} detik).`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Crawls a root URL plus up to (maxPages - 1) most informative internal same-domain sub-pages.
+ */
+async function crawlWebsitePages(rawUrl, { maxPages = 5 } = {}) {
+  const limit = Math.max(1, Math.min(Number(maxPages) || 1, 8));
+  const rootPage = await scrapeUrl(rawUrl);
+  const results = [rootPage];
+
+  if (limit <= 1 || !rootPage.links || rootPage.links.length === 0) {
+    return results;
+  }
+
+  // Prioritize service/profile/info sub-pages first
+  const rankedLinks = [...rootPage.links].sort((a, b) => {
+    const scoreA =
+      (PRIORITY_PATH_RE.test(a.url) || PRIORITY_PATH_RE.test(a.title) ? 2 : 0) +
+      (a.title.length >= 8 && a.title.length <= 60 ? 1 : 0);
+    const scoreB =
+      (PRIORITY_PATH_RE.test(b.url) || PRIORITY_PATH_RE.test(b.title) ? 2 : 0) +
+      (b.title.length >= 8 && b.title.length <= 60 ? 1 : 0);
+    return scoreB - scoreA;
+  });
+
+  const candidates = rankedLinks.slice(0, limit + 3);
+  for (const link of candidates) {
+    if (results.length >= limit) break;
+    try {
+      const sub = await scrapeUrl(link.url, { timeoutMs: 10000 });
+      if (sub.content && sub.content.length >= 60) {
+        results.push({
+          ...sub,
+          title: sub.title && sub.title !== 'Halaman Website' ? sub.title : link.title,
+        });
+      }
+    } catch {
+      // Skip unreachable or protected sub-pages gracefully
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Extracts explicit URLs typed by a user inside a chat message.
+ */
+function extractUrlsFromText(text) {
+  const raw = String(text || '');
+  const matches = raw.match(/(?:https?:\/\/|www\.)[^\s<>"'`]+/gi) || [];
+  const cleaned = [];
+  const seen = new Set();
+  for (const m of matches) {
+    const u = normalizeUrlInput(m);
+    if (u && !seen.has(u)) {
+      seen.add(u);
+      cleaned.push(u);
+    }
+  }
+  return cleaned;
+}
+
+/**
+ * Scores a chunk/text against query tokens (lightweight BM25-like relevance for live-fetched pages).
+ */
+function scoreTextAgainstTokens(text, title, queryTokens) {
+  if (!queryTokens.length) return 0;
+  const hay = `${title || ''} ${text || ''}`.toLowerCase();
+  const titleLower = String(title || '').toLowerCase();
+  let matched = 0;
+  let titleHits = 0;
+
+  for (const t of queryTokens) {
+    if (hay.includes(t)) {
+      matched += 1;
+      if (titleLower.includes(t)) titleHits += 1;
+    } else if (t.length >= 4) {
+      // Lightweight prefix match for Indonesian affixes
+      const stem = t.slice(0, Math.max(4, t.length - 2));
+      if (hay.includes(stem)) matched += 0.65;
+    }
+  }
+
+  if (matched === 0) return 0;
+  const coverage = Math.min(1, matched / queryTokens.length);
+  const titleBonus = titleHits > 0 ? 0.25 * (titleHits / queryTokens.length) : 0;
+  return Number((coverage + titleBonus).toFixed(3));
+}
+
+/**
+ * Tries WordPress REST search or standard ?s= search on a registered website origin
+ * to discover sub-pages that match the user's question in real time.
+ */
+async function discoverLiveMatchingLinksOnOrigin(origin, query, queryTokens) {
+  const found = [];
+  const seen = new Set();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    // 1. WordPress standard REST search (fast JSON, used by most Pemda/OPD portals)
+    const searchPhrase = queryTokens.slice(0, 4).join(' ') || query;
+    const wpUrl = `${origin}/wp-json/wp/v2/search?search=${encodeURIComponent(
+      searchPhrase
+    )}&per_page=4`;
+    const wpRes = await fetch(wpUrl, {
+      signal: controller.signal,
+      headers: BROWSER_HEADERS,
+    }).catch(() => null);
+
+    if (wpRes && wpRes.ok) {
+      const items = await wpRes.json().catch(() => null);
+      if (Array.isArray(items)) {
+        for (const it of items) {
+          if (it?.url) {
+            const clean = String(it.url).replace(/\/+$/, '');
+            if (!seen.has(clean)) {
+              seen.add(clean);
+              found.push({
+                title: String(it.title || clean),
+                url: clean,
+                score: 1.2 + scoreTextAgainstTokens(clean, it.title, queryTokens),
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Fallback: HTML site search (/?s=keyword) if WordPress REST didn't yield links
+    if (found.length === 0) {
+      const htmlSearchUrl = `${origin}/?s=${encodeURIComponent(searchPhrase)}`;
+      const sRes = await fetch(htmlSearchUrl, {
+        signal: controller.signal,
+        redirect: 'follow',
+        headers: BROWSER_HEADERS,
+      }).catch(() => null);
+      if (sRes && sRes.ok) {
+        const html = await sRes.text();
+        const links = extractLinksFromHtml(html, sRes.url || origin);
+        for (const lk of links) {
+          const sc = scoreTextAgainstTokens(lk.url, lk.title, queryTokens);
+          if (sc >= 0.35 && !seen.has(lk.url)) {
+            seen.add(lk.url);
+            found.push({ title: lk.title, url: lk.url, score: sc + 0.3 });
+          }
+        }
+      }
+    }
+  } catch {
+    // Silent graceful fallback
+  } finally {
+    clearTimeout(timer);
+  }
+
+  return found;
+}
+
+/**
+ * Live URL Search & Reader:
+ * When an agent has registered Website URLs, finds the sub-page URL(s) most relevant
+ * to the citizen's question, opens them live, extracts matching passages, and returns RAG chunks!
+ */
+async function liveSearchAgentUrls(db, agentId, query) {
+  const urlSources = db
+    .prepare(
+      `SELECT id, title, source_url, links_json
+       FROM knowledge_sources
+       WHERE agent_id = ? AND type = 'url' AND source_url IS NOT NULL`
+    )
+    .all(agentId)
+    .map((r) => ({ ...r }));
+
+  if (!urlSources.length) return [];
+
+  const queryTokens = [...new Set(tokenize(query))];
+  if (!queryTokens.length) return [];
+
+  const candidateMap = new Map();
+  const origins = new Set();
+
+  for (const src of urlSources) {
+    try {
+      const parsed = new URL(normalizeUrlInput(src.source_url));
+      if (isBlockedInternalHost(parsed.hostname)) continue;
+      origins.add(parsed.origin);
+
+      // Score the registered URL itself (in case live content was updated)
+      const rootClean = parsed.toString().replace(/\/+$/, '');
+      const rootScore = scoreTextAgainstTokens(rootClean, src.title, queryTokens);
+      if (rootScore >= 0.35) {
+        candidateMap.set(rootClean, {
+          title: src.title,
+          url: rootClean,
+          score: rootScore,
+          sourceId: src.id,
+        });
+      }
+
+      // Score all discovered internal sub-links stored on this URL source
+      let storedLinks = [];
+      try {
+        storedLinks = JSON.parse(src.links_json || '[]');
+      } catch {
+        storedLinks = [];
+      }
+      for (const lk of storedLinks) {
+        if (!lk?.url) continue;
+        const sc = scoreTextAgainstTokens(lk.url, lk.title, queryTokens);
+        if (sc >= 0.3) {
+          const prev = candidateMap.get(lk.url);
+          if (!prev || sc > prev.score) {
+            candidateMap.set(lk.url, {
+              title: lk.title,
+              url: lk.url,
+              score: sc + 0.25,
+              sourceId: src.id,
+            });
+          }
+        }
+      }
+    } catch {
+      // ignore invalid stored URL
+    }
+  }
+
+  // Also query live site search on up to 2 registered website origins
+  const originList = [...origins].slice(0, 2);
+  const liveDiscoveredBatches = await Promise.all(
+    originList.map((orig) => discoverLiveMatchingLinksOnOrigin(orig, query, queryTokens))
+  );
+  for (const batch of liveDiscoveredBatches) {
+    for (const item of batch) {
+      const prev = candidateMap.get(item.url);
+      if (!prev || item.score > prev.score) {
+        candidateMap.set(item.url, {
+          title: item.title,
+          url: item.url,
+          score: item.score,
+          sourceId: urlSources[0].id,
+        });
+      }
+    }
+  }
+
+  // Pick top 2 matching candidate URLs to open live
+  const topCandidates = [...candidateMap.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 2);
+
+  if (!topCandidates.length) return [];
+
+  const liveChunks = [];
+  await Promise.all(
+    topCandidates.map(async (cand) => {
+      try {
+        const page = await scrapeUrl(cand.url, { timeoutMs: 8000 });
+        const pageChunks = chunkText(page.content);
+        const scoredChunks = pageChunks
+          .map((cText, idx) => {
+            const rel = scoreTextAgainstTokens(cText, page.title, queryTokens);
+            return { cText, idx, rel };
+          })
+          .filter((x) => x.rel >= 0.25)
+          .sort((a, b) => b.rel - a.rel)
+          .slice(0, 2);
+
+        // If the page URL itself matched strongly (e.g., /profil) even with few overlapping words, include top chunk
+        if (scoredChunks.length === 0 && cand.score >= 0.6 && pageChunks.length > 0) {
+          scoredChunks.push({ cText: pageChunks[0], idx: 0, rel: 0.55 });
+        }
+
+        for (const sc of scoredChunks) {
+          liveChunks.push({
+            chunk_id: `live-${crypto.randomUUID().slice(0, 8)}`,
+            source_id: cand.sourceId,
+            source_title: `${page.title} (Live Web)`,
+            source_type: 'url',
+            source_url: page.url || cand.url,
+            content: sc.cText,
+            score: Number((sc.rel * 2.2).toFixed(3)),
+            confidence: Math.min(0.95, Number(Math.max(0.55, sc.rel * 0.85).toFixed(2))),
+            liveFetched: true,
+          });
+        }
+      } catch {
+        // Graceful skip if a live URL is slow or unreachable
+      }
+    })
+  );
+
+  return liveChunks.sort((a, b) => b.score - a.score).slice(0, 3);
+}
+
+/**
+ * Direct Live URL Reader when a user pastes a URL directly into their chat message.
+ */
+async function readDirectUrlsInQuery(query) {
+  const urls = extractUrlsFromText(query);
+  if (!urls.length) return [];
+
+  const queryWithoutUrl = String(query || '')
+    .replace(/(?:https?:\/\/|www\.)[^\s<>"'`]+/gi, ' ')
+    .trim();
+  const queryTokens = [...new Set(tokenize(queryWithoutUrl))];
+
+  const liveChunks = [];
+  for (const u of urls.slice(0, 2)) {
+    try {
+      const page = await scrapeUrl(u, { timeoutMs: 10000 });
+      const pageChunks = chunkText(page.content);
+      let picked = [];
+      if (queryTokens.length > 0) {
+        picked = pageChunks
+          .map((cText) => ({
+            cText,
+            rel: scoreTextAgainstTokens(cText, page.title, queryTokens),
+          }))
+          .sort((a, b) => b.rel - a.rel)
+          .slice(0, 3);
+      } else {
+        picked = pageChunks.slice(0, 3).map((cText) => ({ cText, rel: 0.9 }));
+      }
+
+      for (const p of picked) {
+        liveChunks.push({
+          chunk_id: `direct-${crypto.randomUUID().slice(0, 8)}`,
+          source_id: 'direct-url',
+          source_title: `${page.title} (Dibuka Langsung)`,
+          source_type: 'url',
+          source_url: page.url || u,
+          content: p.cText,
+          score: Number((Math.max(0.75, p.rel) * 2.5).toFixed(3)),
+          confidence: Math.min(0.96, Number(Math.max(0.78, p.rel).toFixed(2))),
+          liveFetched: true,
+        });
+      }
+    } catch (err) {
+      // Return a clear diagnostic note if the user explicitly asked to open an unreachable URL
+      liveChunks.push({
+        chunk_id: `direct-err-${crypto.randomUUID().slice(0, 8)}`,
+        source_id: 'direct-url',
+        source_title: `Gagal Membuka URL`,
+        source_type: 'url',
+        source_url: u,
+        content: `Sistem tidak dapat membuka URL ${u}: ${err.message}`,
+        score: 0.4,
+        confidence: 0.4,
+        liveFetched: true,
+        fetchError: true,
+      });
+    }
+  }
+  return liveChunks;
+}
+
+module.exports = {
+  normalizeUrlInput,
+  extractTextFromFile,
+  extractCleanHtmlText,
+  extractLinksFromHtml,
+  scrapeUrl,
+  crawlWebsitePages,
+  extractUrlsFromText,
+  liveSearchAgentUrls,
+  readDirectUrlsInQuery,
+};

@@ -1,0 +1,15 @@
+{
+  "name": "sida-chatbot-platform",
+  "version": "1.0.0",
+  "description": "SIDA (Sleman Intelligent Digital Assistant) - Self-Hosted Multi-Agent AI Chatbot Platform untuk Diskominfo Kabupaten Sleman",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "start": "npm --prefix server start",
+    "build": "npm --prefix client run build",
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
