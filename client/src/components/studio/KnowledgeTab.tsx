@@ -129,7 +129,8 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
   // Document/URL/FAQ/Text forms
   const [urlInput, setUrlInput] = useState('');
   const [urlTitle, setUrlTitle] = useState('');
-  const [crawlSubpages, setCrawlSubpages] = useState(true);
+  const [crawlDepthLimit, setCrawlDepthLimit] = useState<number>(25);
+  const [includeLinkedDocs, setIncludeLinkedDocs] = useState(true);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileTitle, setFileTitle] = useState('');
   const [faqQuestion, setFaqQuestion] = useState('');
@@ -199,28 +200,34 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
     try {
       const res = await apiRequest<{
         crawledCount?: number;
+        crawledDocsCount?: number;
         discoveredLinksCount?: number;
       }>(`/api/agents/${agent.id}/knowledge/url`, {
         method: 'POST',
         body: JSON.stringify({
           url: urlInput.trim(),
           title: urlTitle.trim(),
-          crawlSubpages,
-          maxPages: 5,
+          crawlSubpages: crawlDepthLimit > 1,
+          maxPages: crawlDepthLimit,
+          includeDocs: includeLinkedDocs,
         }),
       });
       setUrlInput('');
       setUrlTitle('');
       ensureNewlyAddedVisible('url');
-      const pagesMsg =
-        (res.crawledCount || 1) > 1
-          ? `${res.crawledCount} halaman website berhasil dibaca & disimpan!`
-          : 'Halaman website berhasil dibaca & disimpan!';
+      const parts: string[] = [];
+      if ((res.crawledCount || 0) > 0) {
+        parts.push(`${res.crawledCount} halaman web`);
+      }
+      if ((res.crawledDocsCount || 0) > 0) {
+        parts.push(`${res.crawledDocsCount} dokumen PDF/DOCX tertaut`);
+      }
+      const summary = parts.length > 0 ? parts.join(' + ') : 'Konten URL';
       const linksMsg =
         (res.discoveredLinksCount || 0) > 0
-          ? ` (${res.discoveredLinksCount} tautan sub-halaman siap dicari otomatis)`
+          ? ` (${res.discoveredLinksCount} tautan terdeteksi)`
           : '';
-      onNotify(`${pagesMsg}${linksMsg}`);
+      onNotify(`Berhasil membaca & menyimpan ${summary}!${linksMsg}`);
       await loadAll();
       onChanged();
     } catch (err: any) {
@@ -785,26 +792,44 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                   </div>
                 </div>
 
-                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-[#CBD8EA] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={crawlSubpages}
-                    onChange={(e) => setCrawlSubpages(e.target.checked)}
-                    className="w-4 h-4 accent-[#0A3C75] mt-0.5 shrink-0 cursor-pointer"
-                  />
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">
-                      Jelajahi juga halaman terkait di website ini (hingga 5 halaman otomatis)
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Chatbot otomatis membaca halaman utama beserta sub-halaman penting (profil, layanan, informasi) serta dapat membuka URL yang cocok secara langsung saat warga bertanya.
-                    </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-white border border-[#CBD8EA]">
+                    <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                      Cakupan Penelusuran Hyperlink
+                    </label>
+                    <select
+                      value={crawlDepthLimit}
+                      onChange={(e) => setCrawlDepthLimit(Number(e.target.value))}
+                      className="w-full px-3 py-2 text-xs font-semibold bg-[#F6F9FC] rounded-lg border border-slate-300 text-slate-800 focus:border-[#0A3C75] outline-none"
+                    >
+                      <option value={1}>Hanya 1 halaman URL ini</option>
+                      <option value={10}>Standar — jelajahi hingga 10 halaman + sitemap</option>
+                      <option value={25}>Lengkap — jelajahi hingga 25 halaman + sitemap</option>
+                      <option value={50}>Penuh — jelajahi hingga 50 halaman + sitemap</option>
+                    </select>
                   </div>
-                </label>
+
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-[#CBD8EA] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeLinkedDocs}
+                      onChange={(e) => setIncludeLinkedDocs(e.target.checked)}
+                      className="w-4 h-4 accent-[#0A3C75] mt-0.5 shrink-0 cursor-pointer"
+                    />
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">
+                        Ikut baca dokumen PDF / DOCX di dalam hyperlink
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                        Otomatis mengunduh &amp; membaca tautan file PDF/DOCX (seperti SOP, panduan, atau buku saku) yang ada di halaman tersebut.
+                      </p>
+                    </div>
+                  </label>
+                </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <p className="text-xs text-slate-500">
-                    Tips: Anda juga bisa menempelkan URL langsung di kolom chat Uji Coba agar chatbot membukanya seketika.
+                    Crawler menelusuri tautan sub-halaman (hingga 2 tingkat + sitemap), data AJAX dinamis, serta tautan eksternal penting secara otomatis.
                   </p>
                   <button
                     type="submit"
@@ -812,8 +837,8 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                     className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 shrink-0 cursor-pointer"
                   >
                     {submitting
-                      ? crawlSubpages
-                        ? 'Membaca Website & Sub-halaman...'
+                      ? crawlDepthLimit > 1
+                        ? `Menjelajahi hingga ${crawlDepthLimit} halaman...`
                         : 'Mengambil Halaman...'
                       : 'Ambil & Simpan URL'}
                   </button>

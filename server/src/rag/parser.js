@@ -17,11 +17,13 @@ const BROWSER_HEADERS = {
 const SKIP_LINK_EXT_RE =
   /\.(jpg|jpeg|png|gif|webp|svg|ico|pdf|zip|rar|7z|mp4|mp3|avi|mov|css|js|xml|woff2?|ttf|eot|doc|docx|xls|xlsx|ppt|pptx)(\?|$)/i;
 
+const DOC_LINK_EXT_RE = /\.(pdf|docx|txt|md|csv)(\?|$)/i;
+
 const SKIP_LINK_PATH_RE =
   /\/(wp-admin|wp-login|wp-json|wp-includes|wp-content|feed|comments|cart|checkout|login|register|logout|tag\/|author\/)/i;
 
 const PRIORITY_PATH_RE =
-  /(profil|tentang|about|layanan|pelayanan|service|informasi|ppid|faq|kontak|contact|pengaduan|lapor|berita|pengumuman|jadwal|syarat|prosedur|wisata|visi|misi|struktur)/i;
+  /(profil|tentang|about|layanan|pelayanan|service|informasi|ppid|faq|kontak|contact|pengaduan|lapor|berita|pengumuman|jadwal|syarat|prosedur|wisata|visi|misi|struktur|akademik|kurikulum|akreditasi|dokumen|unduh|download)/i;
 
 function normalizeUrlInput(rawUrl) {
   let clean = String(rawUrl || '').trim();
@@ -111,13 +113,21 @@ async function extractTextFromFile(filePath, originalName = '') {
 }
 
 /**
- * Collects unique same-domain internal links BEFORE navigation elements are stripped.
+ * Collects ALL meaningful hyperlinks BEFORE navigation elements are stripped:
+ * - links: same-domain HTML sub-pages
+ * - docLinks: linked PDF/DOCX/TXT/MD/CSV documents (including wp-content/uploads)
+ * - externalLinks: useful external URLs (forms, maps, portals, subdomains)
  */
-function extractLinksFromHtml(html, baseUrl) {
+function extractAllHyperlinks(html, baseUrl) {
   const $ = cheerio.load(html);
   const base = new URL(baseUrl);
-  const seen = new Set();
+  const baseClean = base.toString().replace(/#.*$/, '').replace(/\/+$/, '');
+  const seenHtml = new Set();
+  const seenDocs = new Set();
+  const seenExt = new Set();
   const links = [];
+  const docLinks = [];
+  const externalLinks = [];
 
   $('a[href]').each((_, el) => {
     const href = String($(el).attr('href') || '').trim();
@@ -138,28 +148,204 @@ function extractLinksFromHtml(html, baseUrl) {
     }
 
     if (!['http:', 'https:'].includes(resolved.protocol)) return;
-    if (resolved.hostname.toLowerCase() !== base.hostname.toLowerCase()) return;
+    if (isBlockedInternalHost(resolved.hostname)) return;
 
     resolved.hash = '';
     const full = resolved.toString().replace(/\/+$/, '');
-    const baseClean = base.toString().replace(/#.*$/, '').replace(/\/+$/, '');
     if (full === baseClean) return;
-    if (SKIP_LINK_EXT_RE.test(resolved.pathname)) return;
-    if (SKIP_LINK_PATH_RE.test(resolved.pathname)) return;
-    if (seen.has(full)) return;
 
     const anchorText = $(el).text().replace(/\s+/g, ' ').trim();
     const fallbackLabel = decodeURIComponent(resolved.pathname)
-      .replace(/[-_/]+/g, ' ')
-      .trim();
+      .split('/')
+      .filter(Boolean)
+      .pop()
+      ?.replace(/[-_]+/g, ' ') || full;
     const label = (anchorText || fallbackLabel || full).slice(0, 140);
     if (label.length < 2) return;
 
-    seen.add(full);
-    links.push({ title: label, url: full });
+    // 1. Downloadable document hyperlinks (PDF, DOCX, TXT, MD, CSV — even inside wp-content/uploads!)
+    if (DOC_LINK_EXT_RE.test(resolved.pathname)) {
+      if (!seenDocs.has(full)) {
+        seenDocs.add(full);
+        docLinks.push({ title: label, url: full });
+      }
+      return;
+    }
+
+    const sameHost = resolved.hostname.toLowerCase() === base.hostname.toLowerCase();
+
+    // 2. Same-domain HTML sub-pages
+    if (sameHost) {
+      if (SKIP_LINK_EXT_RE.test(resolved.pathname)) return;
+      if (SKIP_LINK_PATH_RE.test(resolved.pathname)) return;
+      if (!seenHtml.has(full)) {
+        seenHtml.add(full);
+        links.push({ title: label, url: full });
+      }
+      return;
+    }
+
+    // 3. Useful external hyperlinks (ignore social icon noise without clear label)
+    if (
+      !SKIP_LINK_EXT_RE.test(resolved.pathname) &&
+      label.length >= 4 &&
+      !/^(facebook|instagram|twitter|youtube|tiktok|linkedin|x|whatsapp)$/i.test(label) &&
+      !seenExt.has(full)
+    ) {
+      seenExt.add(full);
+      externalLinks.push({ title: label, url: full });
+    }
   });
 
-  return links.slice(0, 80);
+  return {
+    links: links.slice(0, 150),
+    docLinks: docLinks.slice(0, 30),
+    externalLinks: externalLinks.slice(0, 25),
+  };
+}
+
+function extractLinksFromHtml(html, baseUrl) {
+  return extractAllHyperlinks(html, baseUrl).links;
+}
+
+/**
+ * Downloads & extracts readable text from a direct document URL (PDF, DOCX, TXT, MD, CSV).
+ */
+async function scrapeDocumentUrl(rawUrl, fallbackTitle = '', { timeoutMs = 15000 } = {}) {
+  const parsedUrl = validateAndParseUrl(rawUrl);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const MAX_BYTES = 10 * 1024 * 1024; // 10 MB safety limit
+
+  try {
+    const res = await fetch(parsedUrl.toString(), {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: BROWSER_HEADERS,
+    });
+    if (!res.ok) {
+      throw new Error(`Dokumen merespons HTTP ${res.status}`);
+    }
+
+    const contentLength = Number(res.headers.get('content-length') || 0);
+    if (contentLength > MAX_BYTES) {
+      throw new Error('Ukuran dokumen tautan melebihi batas 10 MB.');
+    }
+
+    const arrBuf = await res.arrayBuffer();
+    if (arrBuf.byteLength > MAX_BYTES) {
+      throw new Error('Ukuran dokumen tautan melebihi batas 10 MB.');
+    }
+    const buffer = Buffer.from(arrBuf);
+
+    const finalUrl = res.url || parsedUrl.toString();
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const ext = path.extname(new URL(finalUrl).pathname).toLowerCase();
+    const fileName = decodeURIComponent(path.basename(new URL(finalUrl).pathname) || 'dokumen');
+
+    let content = '';
+    if (ext === '.pdf' || contentType.includes('application/pdf')) {
+      const parsed = await pdfParse(buffer);
+      content = normalizeText(parsed.text || '');
+    } else if (
+      ext === '.docx' ||
+      contentType.includes('officedocument.wordprocessingml')
+    ) {
+      const parsed = await mammoth.extractRawText({ buffer });
+      content = normalizeText(parsed.value || '');
+    } else if (['.txt', '.md', '.csv'].includes(ext) || contentType.includes('text/plain')) {
+      content = normalizeText(buffer.toString('utf8'));
+    } else {
+      throw new Error('Format file tautan belum didukung untuk ekstraksi otomatis.');
+    }
+
+    if (!content || content.length < 25) {
+      throw new Error('Dokumen tidak mengandung teks yang dapat dibaca (kemungkinan hasil scan gambar).');
+    }
+
+    if (content.length > 60000) content = content.slice(0, 60000);
+
+    const cleanBaseName = fileName.replace(/\.(pdf|docx|txt|md|csv)$/i, '').replace(/[-_]+/g, ' ').trim();
+    return {
+      url: finalUrl,
+      fileName,
+      title: String(fallbackTitle || cleanBaseName || fileName).slice(0, 140),
+      content,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Discovers published same-domain page URLs from sitemap.xml / wp-sitemap.xml (fast, optional).
+ */
+async function discoverSitemapUrls(origin, { maxUrls = 60 } = {}) {
+  const candidates = [`${origin}/wp-sitemap.xml`, `${origin}/sitemap_index.xml`, `${origin}/sitemap.xml`];
+  const baseHost = new URL(origin).hostname.toLowerCase();
+  const discovered = [];
+  const seen = new Set();
+
+  async function fetchXmlText(url) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal, headers: BROWSER_HEADERS });
+      if (!r.ok) return '';
+      const txt = await r.text();
+      return txt.includes('<loc>') ? txt : '';
+    } catch {
+      return '';
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  function extractLocs(xml) {
+    return [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].trim());
+  }
+
+  for (const smUrl of candidates) {
+    const xml = await fetchXmlText(smUrl);
+    if (!xml) continue;
+    const locs = extractLocs(xml);
+    const childSitemaps = locs.filter((u) => /\.xml(\?|$)/i.test(u)).slice(0, 4);
+    const pageUrls = locs.filter((u) => !/\.xml(\?|$)/i.test(u));
+
+    const allPageUrls = [...pageUrls];
+    if (childSitemaps.length > 0) {
+      // Prioritize page sitemaps (e.g., wp-sitemap-posts-page-1.xml) over tags/authors
+      const prioritizedMaps = [...childSitemaps].sort((a, b) => {
+        const sA = /page|post/i.test(a) ? 2 : /tax|tag|user|author/i.test(a) ? -1 : 0;
+        const sB = /page|post/i.test(b) ? 2 : /tax|tag|user|author/i.test(b) ? -1 : 0;
+        return sB - sA;
+      });
+      const childXmls = await Promise.all(prioritizedMaps.slice(0, 3).map(fetchXmlText));
+      for (const cx of childXmls) {
+        if (cx) allPageUrls.push(...extractLocs(cx));
+      }
+    }
+
+    for (const raw of allPageUrls) {
+      if (discovered.length >= maxUrls) break;
+      try {
+        const u = new URL(raw);
+        if (u.hostname.toLowerCase() !== baseHost) continue;
+        if (SKIP_LINK_EXT_RE.test(u.pathname) || SKIP_LINK_PATH_RE.test(u.pathname)) continue;
+        const clean = u.toString().replace(/#.*$/, '').replace(/\/+$/, '');
+        if (!seen.has(clean)) {
+          seen.add(clean);
+          const slugLabel = decodeURIComponent(u.pathname).replace(/[-_/]+/g, ' ').trim() || clean;
+          discovered.push({ title: slugLabel.slice(0, 120), url: clean });
+        }
+      } catch {
+        // ignore invalid loc
+      }
+    }
+    if (discovered.length > 0) break;
+  }
+
+  return discovered;
 }
 
 /**
@@ -505,6 +691,22 @@ async function tryFetchWordPressFallback(origin, signal) {
  */
 async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
   const parsedUrl = validateAndParseUrl(rawUrl);
+
+  // If the URL itself points directly to a PDF/DOCX/TXT/CSV document, extract it directly!
+  if (DOC_LINK_EXT_RE.test(parsedUrl.pathname)) {
+    const doc = await scrapeDocumentUrl(parsedUrl.toString(), '', { timeoutMs });
+    return {
+      url: doc.url,
+      title: doc.title,
+      content: doc.content,
+      links: [],
+      docLinks: [],
+      externalLinks: [],
+      isDocument: true,
+      fileName: doc.fileName,
+    };
+  }
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -521,6 +723,25 @@ async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
 
     const finalUrl = res.url || parsedUrl.toString();
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+    // Handle direct PDF/DOCX served without extension in URL path
+    if (
+      contentType.includes('application/pdf') ||
+      contentType.includes('officedocument.wordprocessingml')
+    ) {
+      const doc = await scrapeDocumentUrl(finalUrl, '', { timeoutMs });
+      return {
+        url: doc.url,
+        title: doc.title,
+        content: doc.content,
+        links: [],
+        docLinks: [],
+        externalLinks: [],
+        isDocument: true,
+        fileName: doc.fileName,
+      };
+    }
+
     const body = await res.text();
 
     if (contentType.includes('text/plain') || contentType.includes('application/json')) {
@@ -529,10 +750,12 @@ async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
         title: parsedUrl.hostname + parsedUrl.pathname,
         content: normalizeText(body).slice(0, 35000),
         links: [],
+        docLinks: [],
+        externalLinks: [],
       };
     }
 
-    const links = extractLinksFromHtml(body, finalUrl);
+    const { links, docLinks, externalLinks } = extractAllHyperlinks(body, finalUrl);
     const extracted = extractCleanHtmlText(body);
 
     // Also inspect dynamic inline AJAX tab/data loaders (e.g., interactive season/service tabs)
@@ -543,8 +766,21 @@ async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
       dynamicContent = '';
     }
 
+    // Preserve important hyperlink references (external forms/maps/portals & linked docs) in searchable text
+    const importantRefs = [];
+    for (const d of docLinks.slice(0, 15)) {
+      importantRefs.push(`- Dokumen ${d.title}: ${d.url}`);
+    }
+    for (const ext of externalLinks.slice(0, 12)) {
+      importantRefs.push(`- ${ext.title}: ${ext.url}`);
+    }
+    const refBlock =
+      importantRefs.length > 0
+        ? `Tautan & Dokumen Terkait pada Halaman Ini:\n${importantRefs.join('\n')}`
+        : '';
+
     let combinedContent = normalizeText(
-      [extracted.content, dynamicContent].filter(Boolean).join('\n\n')
+      [extracted.content, dynamicContent, refBlock].filter(Boolean).join('\n\n')
     );
 
     if (!combinedContent || combinedContent.length < 40) {
@@ -555,6 +791,8 @@ async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
           title: extracted.title || parsedUrl.hostname,
           content: wpFallback.content,
           links: wpFallback.links.length ? wpFallback.links : links,
+          docLinks,
+          externalLinks,
         };
       }
       throw new Error(
@@ -571,6 +809,8 @@ async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
       title: extracted.title,
       content: combinedContent,
       links,
+      docLinks,
+      externalLinks,
     };
   } catch (err) {
     if (err.name === 'AbortError') {
@@ -582,46 +822,137 @@ async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
   }
 }
 
-/**
- * Crawls a root URL plus up to (maxPages - 1) most informative internal same-domain sub-pages.
- */
-async function crawlWebsitePages(rawUrl, { maxPages = 5 } = {}) {
-  const limit = Math.max(1, Math.min(Number(maxPages) || 1, 8));
-  const rootPage = await scrapeUrl(rawUrl);
-  const results = [rootPage];
+function rankLinkPriority(link) {
+  return (
+    (PRIORITY_PATH_RE.test(link.url) || PRIORITY_PATH_RE.test(link.title) ? 3 : 0) +
+    (link.title.length >= 4 && link.title.length <= 65 ? 1 : 0)
+  );
+}
 
-  if (limit <= 1 || !rootPage.links || rootPage.links.length === 0) {
-    return results;
+/**
+ * Full BFS Multi-Level Hyperlink Crawler (Depth 0 -> Depth 1 -> Depth 2 + Sitemap + Linked PDF/DOCX).
+ */
+async function crawlWebsitePages(
+  rawUrl,
+  { maxPages = 15, includeDocs = true, maxDocs = 8 } = {}
+) {
+  const pageLimit = Math.max(1, Math.min(Number(maxPages) || 1, 50));
+  const docLimit = includeDocs ? Math.max(0, Math.min(Number(maxDocs) || 8, 12)) : 0;
+
+  const rootPage = await scrapeUrl(rawUrl);
+  const rootCanonical = (rootPage.url || normalizeUrlInput(rawUrl)).replace(/\/+$/, '');
+  const visitedPages = new Set([rootCanonical.toLowerCase()]);
+  const pages = [rootPage];
+
+  const discoveredDocMap = new Map();
+  for (const d of rootPage.docLinks || []) {
+    discoveredDocMap.set(d.url.toLowerCase(), d);
   }
 
-  // Prioritize service/profile/info sub-pages first
-  const rankedLinks = [...rootPage.links].sort((a, b) => {
-    const scoreA =
-      (PRIORITY_PATH_RE.test(a.url) || PRIORITY_PATH_RE.test(a.title) ? 2 : 0) +
-      (a.title.length >= 8 && a.title.length <= 60 ? 1 : 0);
-    const scoreB =
-      (PRIORITY_PATH_RE.test(b.url) || PRIORITY_PATH_RE.test(b.title) ? 2 : 0) +
-      (b.title.length >= 8 && b.title.length <= 60 ? 1 : 0);
-    return scoreB - scoreA;
-  });
+  const allLinkUrls = new Set((rootPage.links || []).map((l) => l.url.toLowerCase()));
 
-  const candidates = rankedLinks.slice(0, limit + 3);
-  for (const link of candidates) {
-    if (results.length >= limit) break;
-    try {
-      const sub = await scrapeUrl(link.url, { timeoutMs: 10000 });
-      if (sub.content && sub.content.length >= 60) {
-        results.push({
-          ...sub,
-          title: sub.title && sub.title !== 'Halaman Website' ? sub.title : link.title,
-        });
+  if (pageLimit > 1 && !rootPage.isDocument) {
+    // Queue items: { url, title, depth }
+    const queue = [];
+    const enqueued = new Set([rootCanonical.toLowerCase()]);
+
+    const enqueueLinks = (linkList, depth) => {
+      const sorted = [...(linkList || [])].sort(
+        (a, b) => rankLinkPriority(b) - rankLinkPriority(a)
+      );
+      for (const lk of sorted) {
+        const key = String(lk.url || '').replace(/\/+$/, '').toLowerCase();
+        if (!key || enqueued.has(key) || visitedPages.has(key)) continue;
+        enqueued.add(key);
+        allLinkUrls.add(key);
+        queue.push({ url: lk.url, title: lk.title, depth });
       }
+    };
+
+    enqueueLinks(rootPage.links || [], 1);
+
+    // Also discover pages from sitemap.xml / wp-sitemap.xml so hidden sub-pages aren't missed
+    try {
+      const origin = new URL(rootCanonical).origin;
+      const sitemapLinks = await discoverSitemapUrls(origin, { maxUrls: pageLimit * 2 });
+      enqueueLinks(sitemapLinks, 1);
     } catch {
-      // Skip unreachable or protected sub-pages gracefully
+      // ignore sitemap errors
+    }
+
+    const CONCURRENCY = 4;
+    while (queue.length > 0 && pages.length < pageLimit) {
+      const remaining = pageLimit - pages.length;
+      const batch = queue.splice(0, Math.min(CONCURRENCY, remaining + 2));
+
+      const fetched = await Promise.all(
+        batch.map(async (item) => {
+          const key = item.url.replace(/\/+$/, '').toLowerCase();
+          if (visitedPages.has(key)) return null;
+          visitedPages.add(key);
+          try {
+            const sub = await scrapeUrl(item.url, { timeoutMs: 12000 });
+            return { item, sub };
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      for (const entry of fetched) {
+        if (!entry || pages.length >= pageLimit) continue;
+        const { item, sub } = entry;
+        if (sub.content && sub.content.length >= 45) {
+          pages.push({
+            ...sub,
+            title:
+              sub.title && sub.title !== 'Halaman Website'
+                ? sub.title
+                : item.title,
+          });
+        }
+        // Collect linked PDF/DOCX discovered on this sub-page
+        for (const d of sub.docLinks || []) {
+          const dk = d.url.toLowerCase();
+          if (!discoveredDocMap.has(dk)) discoveredDocMap.set(dk, d);
+        }
+        // BFS Depth 2: follow links discovered inside Depth 1 pages!
+        if (item.depth < 2 && pages.length < pageLimit) {
+          enqueueLinks(sub.links || [], item.depth + 1);
+        }
+      }
     }
   }
 
-  return results;
+  // Extract linked PDF / DOCX / TXT / CSV documents discovered across crawled pages
+  const docs = [];
+  if (docLimit > 0 && discoveredDocMap.size > 0) {
+    const docCandidates = [...discoveredDocMap.values()].slice(0, docLimit + 4);
+    const DOC_BATCH = 3;
+    for (let i = 0; i < docCandidates.length && docs.length < docLimit; i += DOC_BATCH) {
+      const slice = docCandidates.slice(i, i + DOC_BATCH);
+      const parsedDocs = await Promise.all(
+        slice.map(async (d) => {
+          try {
+            return await scrapeDocumentUrl(d.url, d.title, { timeoutMs: 12000 });
+          } catch {
+            return null;
+          }
+        })
+      );
+      for (const pd of parsedDocs) {
+        if (pd && docs.length < docLimit) {
+          docs.push(pd);
+        }
+      }
+    }
+  }
+
+  return {
+    pages,
+    docs,
+    totalLinksDiscovered: allLinkUrls.size,
+  };
 }
 
 /**
@@ -940,7 +1271,10 @@ module.exports = {
   normalizeUrlInput,
   extractTextFromFile,
   extractCleanHtmlText,
+  extractAllHyperlinks,
   extractLinksFromHtml,
+  scrapeDocumentUrl,
+  discoverSitemapUrls,
   scrapeUrl,
   crawlWebsitePages,
   extractUrlsFromText,

@@ -54,48 +54,60 @@ router.get('/:agentId/knowledge', requireAuth, (req, res) => {
   return res.json({ sources });
 });
 
-// 1. Add Website URL (Crawl & Index — supports optional sub-page crawling & stores internal links for live lookup)
+// 1. Add Website URL (Deep Multi-Level Hyperlink Crawl + Sitemap + Linked PDF/DOCX Extraction)
 router.post('/:agentId/knowledge/url', requireAuth, async (req, res) => {
   const agent = ensureAgent(req.params.agentId);
   if (!agent) return res.status(404).json({ error: 'Agent tidak ditemukan.' });
 
-  const { url, title, crawlSubpages = false, maxPages = 5 } = req.body || {};
+  const {
+    url,
+    title,
+    crawlSubpages = false,
+    maxPages = 25,
+    includeDocs = true,
+  } = req.body || {};
   const cleanUrl = normalizeUrlInput(url);
   if (!cleanUrl) {
     return res.status(400).json({ error: 'URL website wajib diisi.' });
   }
 
-  // Prevent duplicate URL in the same agent's knowledge base
-  const duplicate = db
+  const effectiveMaxPages = crawlSubpages
+    ? Math.max(2, Math.min(Number(maxPages) || 25, 50))
+    : 1;
+
+  // Prevent duplicate single-page URL (for deep crawls, allow discovering new sub-pages & skipping already indexed ones)
+  const duplicateRoot = db
     .prepare(
       `SELECT id, title FROM knowledge_sources
        WHERE agent_id = ? AND type = 'url' AND lower(rtrim(source_url, '/')) = lower(rtrim(?, '/'))`
     )
     .get(agent.id, cleanUrl);
-  if (duplicate) {
+  if (duplicateRoot && effectiveMaxPages === 1 && !includeDocs) {
     return res.status(409).json({
-      error: `URL tersebut sudah terdaftar ("${duplicate.title}"). Gunakan tombol perbarui ulang (refresh) untuk menyinkronkan konten terbarunya.`,
+      error: `URL tersebut sudah terdaftar ("${duplicateRoot.title}"). Gunakan tombol perbarui ulang (refresh) untuk menyinkronkan konten terbarunya.`,
     });
   }
 
   try {
-    const pages = crawlSubpages
-      ? await crawlWebsitePages(cleanUrl, { maxPages: Math.min(Math.max(Number(maxPages) || 5, 1), 8) })
-      : [await scrapeUrl(cleanUrl)];
+    const crawlResult = await crawlWebsitePages(cleanUrl, {
+      maxPages: effectiveMaxPages,
+      includeDocs: Boolean(includeDocs),
+      maxDocs: effectiveMaxPages > 1 ? 8 : 5,
+    });
 
-    const createdSources = [];
-    for (let i = 0; i < pages.length; i++) {
-      const p = pages[i];
+    const createdPages = [];
+    const createdDocs = [];
+
+    for (let i = 0; i < crawlResult.pages.length; i++) {
+      const p = crawlResult.pages[i];
       const pageUrl = (p.url || cleanUrl).replace(/\/+$/, '');
-      if (i > 0) {
-        const dupSub = db
-          .prepare(
-            `SELECT id FROM knowledge_sources
-             WHERE agent_id = ? AND type = 'url' AND lower(rtrim(source_url, '/')) = lower(rtrim(?, '/'))`
-          )
-          .get(agent.id, pageUrl);
-        if (dupSub) continue;
-      }
+      const dup = db
+        .prepare(
+          `SELECT id FROM knowledge_sources
+           WHERE agent_id = ? AND lower(rtrim(COALESCE(source_url, ''), '/')) = lower(rtrim(?, '/'))`
+        )
+        .get(agent.id, pageUrl);
+      if (dup) continue;
 
       const finalTitle =
         i === 0 && String(title || '').trim()
@@ -104,9 +116,10 @@ router.post('/:agentId/knowledge/url', requireAuth, async (req, res) => {
 
       const indexed = indexKnowledgeSource({
         agentId: agent.id,
-        type: 'url',
+        type: p.isDocument ? 'file' : 'url',
         title: finalTitle,
         sourceUrl: pageUrl,
+        fileName: p.fileName || null,
         rawContent: p.content,
         links: p.links || [],
       });
@@ -114,19 +127,49 @@ router.post('/:agentId/knowledge/url', requireAuth, async (req, res) => {
       const source = db
         .prepare('SELECT * FROM knowledge_sources WHERE id = ?')
         .get(indexed.id);
-      if (source) createdSources.push({ ...source });
+      if (source) createdPages.push({ ...source });
     }
 
-    const totalLinksDiscovered = pages.reduce(
-      (sum, p) => sum + (Array.isArray(p.links) ? p.links.length : 0),
-      0
-    );
+    for (const d of crawlResult.docs || []) {
+      const docUrl = (d.url || '').replace(/\/+$/, '');
+      if (!docUrl) continue;
+      const dupDoc = db
+        .prepare(
+          `SELECT id FROM knowledge_sources
+           WHERE agent_id = ? AND lower(rtrim(COALESCE(source_url, ''), '/')) = lower(rtrim(?, '/'))`
+        )
+        .get(agent.id, docUrl);
+      if (dupDoc) continue;
+
+      const indexed = indexKnowledgeSource({
+        agentId: agent.id,
+        type: 'file',
+        title: d.title || d.fileName || docUrl,
+        sourceUrl: docUrl,
+        fileName: d.fileName || null,
+        rawContent: d.content,
+        links: [],
+      });
+
+      const source = db
+        .prepare('SELECT * FROM knowledge_sources WHERE id = ?')
+        .get(indexed.id);
+      if (source) createdDocs.push({ ...source });
+    }
+
+    const allCreated = [...createdPages, ...createdDocs];
+    if (allCreated.length === 0 && duplicateRoot) {
+      return res.status(409).json({
+        error: `URL tersebut beserta seluruh tautannya sudah terdaftar ("${duplicateRoot.title}"). Gunakan tombol Perbarui Semua URL untuk menyinkronkan ulang.`,
+      });
+    }
 
     return res.status(201).json({
-      source: createdSources[0],
-      sources: createdSources,
-      crawledCount: createdSources.length,
-      discoveredLinksCount: totalLinksDiscovered,
+      source: allCreated[0],
+      sources: allCreated,
+      crawledCount: createdPages.length,
+      crawledDocsCount: createdDocs.length,
+      discoveredLinksCount: crawlResult.totalLinksDiscovered || 0,
     });
   } catch (err) {
     return res.status(400).json({

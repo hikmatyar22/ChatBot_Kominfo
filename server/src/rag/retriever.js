@@ -117,19 +117,40 @@ function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 
   const k1 = 1.5;
   const b = 0.75;
 
+  // Precompute IDF for every weighted term so rare specific words (e.g. "visi", "syarat")
+  // naturally outweigh generic repeated words (e.g. "ti", "umy", "sleman")
+  const idfMap = new Map();
+  let totalOriginalIdf = 0;
+  for (const [term, weight] of weightedTerms.entries()) {
+    const docFreq = df.get(term) || 0;
+    const idf = Math.log(1 + (N - docFreq + 0.5) / (docFreq + 0.5));
+    idfMap.set(term, idf);
+    if (weight === 1.0) totalOriginalIdf += idf;
+  }
+  totalOriginalIdf = Math.max(totalOriginalIdf, 0.001);
+
   const scored = docs
     .map((d) => {
       let bm25 = 0;
       let matchedOriginal = 0;
       let matchedAny = 0;
+      let matchedIdfSum = 0;
+      let headingHits = 0;
 
       for (const [term, weight] of weightedTerms.entries()) {
         const tf = countTermFrequency(d, term);
         if (tf > 0) {
           matchedAny += weight;
-          if (weight === 1.0) matchedOriginal += 1;
-          const docFreq = df.get(term) || 0;
-          const idf = Math.log(1 + (N - docFreq + 0.5) / (docFreq + 0.5));
+          const idf = idfMap.get(term) || 0.5;
+          if (weight === 1.0) {
+            matchedOriginal += 1;
+            matchedIdfSum += idf;
+            // Boost if the term appears as a line heading (e.g. "VISI Program Studi")
+            const headingRe = new RegExp(`(?:^|\\n)\\s*${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+            if (headingRe.test(d.content || '')) headingHits += 1;
+          } else {
+            matchedIdfSum += idf * 0.55;
+          }
           const num = tf * (k1 + 1);
           const den = tf + k1 * (1 - b + b * (d.len / avgLen));
           bm25 += idf * (num / den) * weight;
@@ -144,12 +165,17 @@ function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 
         uniqueQueryTerms.length,
         matchedOriginal + (matchedAny - matchedOriginal) * 0.85
       );
-      const coverage = effectiveMatches / uniqueQueryTerms.length;
+      const rawCoverage = effectiveMatches / uniqueQueryTerms.length;
+      const idfCoverage = Math.min(1, matchedIdfSum / totalOriginalIdf);
+      const coverage = rawCoverage * 0.45 + idfCoverage * 0.55;
 
-      // Exact phrase or title boost
+      // Exact phrase, heading, or title boost
       let boost = 1.0;
       if (queryLower.length >= 5 && d.lowerContent.includes(queryLower)) {
         boost += 0.45;
+      }
+      if (headingHits > 0) {
+        boost += 0.3 * Math.min(1, headingHits / uniqueQueryTerms.length);
       }
       const titleLower = String(d.source_title || '').toLowerCase();
       const titleMatches = uniqueQueryTerms.filter((t) => titleLower.includes(t)).length;
@@ -160,7 +186,7 @@ function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 
         boost += 0.1;
       }
 
-      const rawScore = (bm25 * 0.7 + coverage * 1.4) * boost;
+      const rawScore = (bm25 * 0.8 + coverage * 1.4) * boost;
       return {
         doc: d,
         score: Number(rawScore.toFixed(4)),
