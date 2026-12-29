@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { db, UPLOAD_DIR, indexKnowledgeSource } = require('../db');
-const { requireAuth } = require('../auth');
+const { requireAuth, requireAgentAccess } = require('../auth');
 const {
   extractTextFromFile,
   scrapeUrl,
@@ -20,13 +20,8 @@ const upload = multer({
   limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB
 });
 
-function ensureAgent(agentId) {
-  return db.prepare('SELECT id, name FROM agents WHERE id = ?').get(agentId);
-}
-
-router.get('/:agentId/knowledge', requireAuth, (req, res) => {
-  const agent = ensureAgent(req.params.agentId);
-  if (!agent) return res.status(404).json({ error: 'Agent tidak ditemukan.' });
+router.get('/:agentId/knowledge', requireAuth, requireAgentAccess('agentId'), (req, res) => {
+  const agent = req.targetAgent;
 
   const sources = db
     .prepare(
@@ -55,9 +50,8 @@ router.get('/:agentId/knowledge', requireAuth, (req, res) => {
 });
 
 // 1. Add Website URL (Deep Multi-Level Hyperlink Crawl + Sitemap + Linked PDF/DOCX Extraction)
-router.post('/:agentId/knowledge/url', requireAuth, async (req, res) => {
-  const agent = ensureAgent(req.params.agentId);
-  if (!agent) return res.status(404).json({ error: 'Agent tidak ditemukan.' });
+router.post('/:agentId/knowledge/url', requireAuth, requireAgentAccess('agentId'), async (req, res) => {
+  const agent = req.targetAgent;
 
   const {
     url,
@@ -179,9 +173,8 @@ router.post('/:agentId/knowledge/url', requireAuth, async (req, res) => {
 });
 
 // 2. Upload Document (PDF, DOCX, TXT, MD, CSV)
-router.post('/:agentId/knowledge/upload', requireAuth, upload.single('file'), async (req, res) => {
-  const agent = ensureAgent(req.params.agentId);
-  if (!agent) return res.status(404).json({ error: 'Agent tidak ditemukan.' });
+router.post('/:agentId/knowledge/upload', requireAuth, requireAgentAccess('agentId'), upload.single('file'), async (req, res) => {
+  const agent = req.targetAgent;
 
   if (!req.file) {
     return res.status(400).json({ error: 'File dokumen belum dipilih.' });
@@ -225,9 +218,8 @@ router.post('/:agentId/knowledge/upload', requireAuth, upload.single('file'), as
 });
 
 // 3. Add FAQ (Q&A Pair)
-router.post('/:agentId/knowledge/faq', requireAuth, (req, res) => {
-  const agent = ensureAgent(req.params.agentId);
-  if (!agent) return res.status(404).json({ error: 'Agent tidak ditemukan.' });
+router.post('/:agentId/knowledge/faq', requireAuth, requireAgentAccess('agentId'), (req, res) => {
+  const agent = req.targetAgent;
 
   const { question, answer, title } = req.body || {};
   if (!question || !answer) {
@@ -252,9 +244,8 @@ router.post('/:agentId/knowledge/faq', requireAuth, (req, res) => {
 });
 
 // 4. Add Manual Text / SOP
-router.post('/:agentId/knowledge/text', requireAuth, (req, res) => {
-  const agent = ensureAgent(req.params.agentId);
-  if (!agent) return res.status(404).json({ error: 'Agent tidak ditemukan.' });
+router.post('/:agentId/knowledge/text', requireAuth, requireAgentAccess('agentId'), (req, res) => {
+  const agent = req.targetAgent;
 
   const { title, content, sourceUrl } = req.body || {};
   if (!title || !content || String(content).trim().length < 15) {
@@ -277,10 +268,10 @@ router.post('/:agentId/knowledge/text', requireAuth, (req, res) => {
 });
 
 // 5. Edit Knowledge Source (FAQ, Text/SOP, or Title/Content) & Auto Re-index RAG Chunks
-router.put('/:agentId/knowledge/:sourceId', requireAuth, (req, res) => {
+router.put('/:agentId/knowledge/:sourceId', requireAuth, requireAgentAccess('agentId'), (req, res) => {
   const existing = db
     .prepare('SELECT * FROM knowledge_sources WHERE id = ? AND agent_id = ?')
-    .get(req.params.sourceId, req.params.agentId);
+    .get(req.params.sourceId, req.targetAgent.id);
 
   if (!existing) {
     return res.status(404).json({ error: 'Sumber pengetahuan tidak ditemukan.' });
@@ -339,10 +330,10 @@ router.put('/:agentId/knowledge/:sourceId', requireAuth, (req, res) => {
 });
 
 // 6. Re-sync URL source
-router.post('/:agentId/knowledge/:sourceId/resync', requireAuth, async (req, res) => {
+router.post('/:agentId/knowledge/:sourceId/resync', requireAuth, requireAgentAccess('agentId'), async (req, res) => {
   const source = db
     .prepare('SELECT * FROM knowledge_sources WHERE id = ? AND agent_id = ?')
-    .get(req.params.sourceId, req.params.agentId);
+    .get(req.params.sourceId, req.targetAgent.id);
 
   if (!source) return res.status(404).json({ error: 'Sumber pengetahuan tidak ditemukan.' });
   if (source.type !== 'url' || !source.source_url) {
@@ -382,10 +373,10 @@ router.post('/:agentId/knowledge/:sourceId/resync', requireAuth, async (req, res
 });
 
 // 6. Delete Knowledge Source
-router.delete('/:agentId/knowledge/:sourceId', requireAuth, (req, res) => {
+router.delete('/:agentId/knowledge/:sourceId', requireAuth, requireAgentAccess('agentId'), (req, res) => {
   const existing = db
     .prepare('SELECT id FROM knowledge_sources WHERE id = ? AND agent_id = ?')
-    .get(req.params.sourceId, req.params.agentId);
+    .get(req.params.sourceId, req.targetAgent.id);
 
   if (!existing) {
     return res.status(404).json({ error: 'Sumber pengetahuan tidak ditemukan.' });

@@ -1,10 +1,12 @@
 const express = require('express');
 const { getGlobalSettings, setGlobalSetting, DB_PATH } = require('../db');
-const { requireAuth } = require('../auth');
+const { requireAuth, requireSuperAdmin } = require('../auth');
 
 const router = express.Router();
 
-router.get('/', requireAuth, (req, res) => {
+router.use(requireAuth, requireSuperAdmin);
+
+router.get('/', (req, res) => {
   const settings = getGlobalSettings();
   return res.json({
     settings: {
@@ -23,7 +25,7 @@ router.get('/', requireAuth, (req, res) => {
   });
 });
 
-router.put('/', requireAuth, (req, res) => {
+router.put('/', (req, res) => {
   const allowedKeys = [
     'llm_provider',
     'ollama_url',
@@ -51,7 +53,7 @@ router.put('/', requireAuth, (req, res) => {
   return res.json({ saved: true });
 });
 
-router.post('/test-ollama', requireAuth, async (req, res) => {
+router.post('/test-ollama', async (req, res) => {
   const settings = getGlobalSettings();
   const baseUrl = String(req.body?.ollama_url || settings.ollama_url || 'http://localhost:11434').replace(
     /\/+$/,

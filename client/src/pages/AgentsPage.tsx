@@ -22,6 +22,7 @@ import type { Agent } from '../types';
 import { PageBanner } from '../components/PageBanner';
 
 interface AgentsPageProps {
+  isSuperAdmin?: boolean;
   onOpenAgent: (agentId: string) => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
   onAgentsChanged?: () => void;
@@ -31,10 +32,11 @@ function providerLabel(provider?: string): string {
   if (provider === 'gemini') return 'Gemini Free';
   if (provider === 'groq') return 'Groq Free';
   if (provider === 'ollama') return 'Ollama Lokal';
-  return 'Dokumen Lokal';
+  return 'AI Belum Diatur';
 }
 
 export const AgentsPage: React.FC<AgentsPageProps> = ({
+  isSuperAdmin = true,
   onOpenAgent,
   onNotify,
   onAgentsChanged,
@@ -191,17 +193,23 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
     <div className="space-y-5">
       {/* Page Banner — Single Primary CTA */}
       <PageBanner
-        titlePrefix="Data"
-        titleHighlight="Chatbot OPD"
-        subtitle="Buat, atur basis pengetahuan, dan kelola kode embed untuk seluruh asisten virtual OPD di lingkungan Pemerintah Kabupaten Sleman."
+        titlePrefix={isSuperAdmin ? 'Data' : 'Chatbot'}
+        titleHighlight={isSuperAdmin ? 'Chatbot OPD' : 'OPD Saya'}
+        subtitle={
+          isSuperAdmin
+            ? 'Buat, atur basis pengetahuan, dan kelola kode embed untuk seluruh asisten virtual OPD di lingkungan Pemerintah Kabupaten Sleman.'
+            : 'Kelola profil, basis pengetahuan, API live, dan kode embed untuk asisten virtual OPD yang ditugaskan kepada akun Anda.'
+        }
         actions={
-          <button
-            onClick={() => setShowCreate(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold shadow-xs cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Chatbot Baru
-          </button>
+          isSuperAdmin ? (
+            <button
+              onClick={() => setShowCreate(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold shadow-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Chatbot Baru
+            </button>
+          ) : undefined
         }
       />
 
@@ -219,15 +227,17 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
             />
           </div>
 
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value as any)}
-            className="px-3.5 py-2 text-xs sm:text-sm bg-white rounded-xl border border-slate-200 text-slate-700 font-medium focus:border-[#0A3C75] outline-none"
-          >
-            <option value="all">Semua Jenis Chatbot</option>
-            <option value="super">Super Agent (Portal Utama)</option>
-            <option value="specialized">Specialized (Khusus 1 OPD)</option>
-          </select>
+          {isSuperAdmin && (
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value as any)}
+              className="px-3.5 py-2 text-xs sm:text-sm bg-white rounded-xl border border-slate-200 text-slate-700 font-medium focus:border-[#0A3C75] outline-none"
+            >
+              <option value="all">Semua Jenis Chatbot</option>
+              <option value="super">Super Agent (Portal Utama)</option>
+              <option value="specialized">Specialized (Khusus 1 OPD)</option>
+            </select>
+          )}
 
           <button
             type="button"
@@ -398,9 +408,16 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                             type="button"
                             role="switch"
                             aria-checked={agent.status === 'active'}
-                            disabled={togglingId === agent.id}
+                            disabled={!isSuperAdmin || togglingId === agent.id}
+                            title={
+                              isSuperAdmin
+                                ? 'Ubah status aktif/nonaktif chatbot'
+                                : 'Status aktif/nonaktif dikelola oleh Super Admin Diskominfo'
+                            }
                             onClick={() => handleToggleStatus(agent)}
-                            className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#0A3C75]/20 ${
+                            className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full transition-colors ${
+                              isSuperAdmin ? 'cursor-pointer' : 'cursor-not-allowed'
+                            } disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#0A3C75]/20 ${
                               agent.status === 'active'
                                 ? 'bg-[#0A3C75]'
                                 : 'bg-slate-300'
@@ -429,15 +446,17 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                       {/* Col 6: Compact Clear Actions (Zero Overflow!) */}
                       <td className="py-3.5 pl-2 pr-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            disabled={duplicatingId === agent.id}
-                            onClick={() => handleDuplicate(agent)}
-                            title="Duplikat pengaturan chatbot ini ke OPD baru"
-                            className="p-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#0A3C75] hover:bg-[#EEF4FB] text-slate-500 hover:text-[#0A3C75] transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <CopyPlus className="w-3.5 h-3.5" />
-                          </button>
+                          {isSuperAdmin && (
+                            <button
+                              type="button"
+                              disabled={duplicatingId === agent.id}
+                              onClick={() => handleDuplicate(agent)}
+                              title="Duplikat pengaturan chatbot ini ke OPD baru"
+                              className="p-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#0A3C75] hover:bg-[#EEF4FB] text-slate-500 hover:text-[#0A3C75] transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <CopyPlus className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <a
                             href={`${apiBase}/demo-portal/${agent.slug}`}
                             target="_blank"

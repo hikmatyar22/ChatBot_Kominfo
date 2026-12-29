@@ -19,6 +19,7 @@ import type { DashboardOverview } from '../types';
 import type { NavRoute } from '../components/Sidebar';
 
 interface DashboardPageProps {
+  isSuperAdmin?: boolean;
   onNavigate: (route: NavRoute) => void;
   onOpenAgent: (agentId: string) => void;
 }
@@ -36,10 +37,11 @@ function providerShortLabel(provider?: string): string {
   if (provider === 'gemini') return 'Gemini Free';
   if (provider === 'groq') return 'Groq Free';
   if (provider === 'ollama') return 'Ollama Lokal';
-  return 'Dokumen Lokal';
+  return 'AI Belum Diatur';
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
+  isSuperAdmin = true,
   onNavigate,
   onOpenAgent,
 }) => {
@@ -219,11 +221,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
 
             <button
-              onClick={() => onNavigate('agents')}
+              onClick={() =>
+                isSuperAdmin || !agents[0]
+                  ? onNavigate('agents')
+                  : onOpenAgent(agents[0].id)
+              }
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl sleman-btn-primary text-xs font-bold shrink-0 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Kelola Semua
+              {isSuperAdmin ? <Plus className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
+              {isSuperAdmin ? 'Kelola Semua' : 'Atur Chatbot OPD'}
             </button>
           </div>
 

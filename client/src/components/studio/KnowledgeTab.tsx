@@ -1208,7 +1208,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                       onChange={(e) =>
                         setApiForm({ ...apiForm, response_template: e.target.value })
                       }
-                      placeholder="Contoh: Status tiket {{kode}}: **{{status}}** oleh {{opd}}"
+                      placeholder="Contoh: Status tiket {{kode}} ({{judul}}): **{{status}}** — {{instansi}}"
                       className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
                     />
                   </div>

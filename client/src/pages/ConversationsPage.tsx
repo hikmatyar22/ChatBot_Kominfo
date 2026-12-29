@@ -10,7 +10,6 @@ import {
   X,
   Clock,
   Globe,
-  Download,
   Bot,
   Save,
   Inbox,
@@ -92,11 +91,6 @@ function renderFormattedText(text: string) {
       </div>
     );
   });
-}
-
-function csvEscape(value: unknown): string {
-  const s = String(value ?? '').replace(/\r?\n/g, ' ');
-  return `"${s.replace(/"/g, '""')}"`;
 }
 
 export const ConversationsPage: React.FC<ConversationsPageProps> = ({
@@ -265,76 +259,6 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
   const resolvedCount = missingList.filter((m) => m.status === 'resolved').length;
   const activeConv = conversations.find((c) => c.id === activeConvId) || null;
 
-  function handleExportCsv() {
-    const bom = '\uFEFF';
-    let rows: string[] = [];
-    let filename = 'rekap-sida.csv';
-
-    if (subTab === 'logs') {
-      filename = `sida-riwayat-percakapan-${new Date().toISOString().slice(0, 10)}.csv`;
-      rows = [
-        [
-          'Chatbot',
-          'OPD',
-          'Pertanyaan Terakhir',
-          'Jumlah Pesan',
-          'Belum Terjawab',
-          'Asal Halaman',
-          'Waktu Diperbarui',
-        ]
-          .map(csvEscape)
-          .join(','),
-        ...filteredConvs.map((c) =>
-          [
-            c.agent_name,
-            c.opd_name,
-            c.last_question || '-',
-            c.message_count,
-            c.unanswered_count || 0,
-            c.visitor_origin,
-            formatDateTimeId(c.updated_at),
-          ]
-            .map(csvEscape)
-            .join(',')
-        ),
-      ];
-    } else {
-      filename = `sida-pertanyaan-belum-terjawab-${new Date()
-        .toISOString()
-        .slice(0, 10)}.csv`;
-      rows = [
-        ['Status', 'Chatbot', 'OPD', 'Pertanyaan Warga', 'Asal Halaman', 'Waktu']
-          .map(csvEscape)
-          .join(','),
-        ...filteredMissing.map((m) =>
-          [
-            m.status === 'open' ? 'Perlu Jawaban' : 'Sudah Jadi FAQ',
-            m.agent_name,
-            m.opd_name,
-            m.question,
-            m.visitor_origin,
-            formatDateTimeId(m.created_at),
-          ]
-            .map(csvEscape)
-            .join(',')
-        ),
-      ];
-    }
-
-    const blob = new Blob([bom + rows.join('\n')], {
-      type: 'text/csv;charset=utf-8;',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    onNotify('Rekap data berhasil diekspor ke file CSV.');
-  }
-
   return (
     <div className="space-y-5">
       <PageBanner
@@ -359,20 +283,6 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                 </option>
               ))}
             </select>
-
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={
-                subTab === 'logs'
-                  ? filteredConvs.length === 0
-                  : filteredMissing.length === 0
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75] text-xs font-bold cursor-pointer disabled:opacity-45 transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Ekspor CSV
-            </button>
           </div>
         }
       />

@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
 const cheerio = require('cheerio');
 const pdfParse = require('pdf-parse');
 const mammoth = require('mammoth');
@@ -349,8 +350,83 @@ async function discoverSitemapUrls(origin, { maxUrls = 60 } = {}) {
 }
 
 /**
- * Extracts clean title and main readable text from HTML markup.
- * Uses smart fallback from semantic main container -> cleaned body -> meta description.
+ * Detects whether a response is gated by an anti-bot / CAPTCHA challenge (never bypass).
+ */
+function isAntiBotChallenge(html, status = 200) {
+  const sample = String(html || '').slice(0, 12000).toLowerCase();
+  const hasMarker =
+    sample.includes('__cf_chl_opt') ||
+    sample.includes('/cdn-cgi/challenge-platform/') ||
+    sample.includes('cf-turnstile') ||
+    sample.includes('g-recaptcha') ||
+    sample.includes('hcaptcha.com') ||
+    sample.includes('verify you are human') ||
+    (sample.includes('<title>just a moment...</title>') && sample.includes('enable javascript and cookies'));
+  if (!hasMarker) return false;
+  if ([403, 429, 503].includes(status)) return true;
+  const plainLen = sample.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length;
+  return plainLen < 500;
+}
+
+function findLocalBrowserExecutable() {
+  const candidates = [
+    process.env.SIDA_BROWSER_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
+function renderWithHeadlessBrowser(targetUrl, timeoutMs = 15000) {
+  const exe = findLocalBrowserExecutable();
+  if (!exe) return Promise.resolve('');
+  return new Promise((resolve) => {
+    execFile(
+      exe,
+      [
+        '--headless=new',
+        '--disable-gpu',
+        '--no-sandbox',
+        '--disable-dev-shm-usage',
+        '--virtual-time-budget=5000',
+        '--dump-dom',
+        targetUrl,
+      ],
+      { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err || !stdout || stdout.length < 100) {
+          return resolve('');
+        }
+        return resolve(stdout);
+      }
+    );
+  });
+}
+
+function looksLikeJsRenderedShell(html, extractedLen) {
+  if (extractedLen >= 400) return false;
+  const low = String(html || '').toLowerCase();
+  return (
+    low.includes('id="root"') ||
+    low.includes("id='root'") ||
+    low.includes('id="app"') ||
+    low.includes('id="__next"') ||
+    low.includes('__next_data__') ||
+    low.includes('data-reactroot') ||
+    low.includes('ng-version') ||
+    low.includes('type="module"') ||
+    low.includes('please enable javascript')
+  );
+}
+
+/**
+ * Extracts clean title and full readable text from HTML markup without truncating multi-article
+ * or div/table-heavy pages.
  */
 function extractCleanHtmlText(html) {
   const $ = cheerio.load(html);
@@ -365,46 +441,176 @@ function extractCleanHtmlText(html) {
     $('meta[property="og:description"]').attr('content')?.trim() ||
     '';
 
-  // Strip strictly non-readable technical elements
-  $('script, style, noscript, iframe, svg, canvas, template, form, .cookie, .popup, .modal').remove();
-
-  function collectLinesFromRoot(rootEl) {
-    const seen = new Set();
-    const out = [];
-    rootEl.find('h1, h2, h3, h4, h5, p, li, td, th, blockquote, dt, dd').each((_, el) => {
-      const txt = $(el).text().replace(/\s+/g, ' ').trim();
-      if (txt.length >= 12 && !seen.has(txt)) {
-        seen.add(txt);
-        out.push(txt);
-      }
-    });
-    return out;
-  }
-
-  // Try semantic main content first
-  const mainContainer = $(
-    'main, article, .entry-content, .post-content, .page-content, #content, .content'
-  ).first();
-
-  let lines = [];
-  if (mainContainer.length) {
-    lines = collectLinesFromRoot(mainContainer);
-  }
-
-  // Fallback to cleaned body if semantic container was empty/tiny (e.g., widget card or page builder)
-  const mainJoined = lines.join('\n\n');
-  if (mainJoined.length < 220) {
-    $('nav, footer, aside').remove();
-    const bodyLines = collectLinesFromRoot($('body'));
-    if (bodyLines.join('\n\n').length > mainJoined.length) {
-      lines = bodyLines;
+  // Extract structured JSON from __NEXT_DATA__ if present before stripping scripts
+  let nextDataText = '';
+  const nextScript = $('script#__NEXT_DATA__').html();
+  if (nextScript && nextScript.length > 20) {
+    try {
+      const parsedNext = JSON.parse(nextScript);
+      const pieces = [];
+      const seenNext = new Set();
+      const walkNext = (obj, depth = 0) => {
+        if (depth > 6 || obj == null || pieces.length > 180) return;
+        if (typeof obj === 'string') {
+          const clean = obj.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+          if (clean.length >= 12 && !/^https?:\/\//i.test(clean) && !/^[a-z0-9_-]+$/i.test(clean) && !seenNext.has(clean)) {
+            seenNext.add(clean);
+            pieces.push(clean);
+          }
+        } else if (Array.isArray(obj)) {
+          obj.slice(0, 40).forEach((item) => walkNext(item, depth + 1));
+        } else if (typeof obj === 'object') {
+          for (const [k, v] of Object.entries(obj)) {
+            if (/^(buildId|assetPrefix|scriptLoader|runtimeConfig|__N_|gssp|isFallback)/i.test(k)) continue;
+            walkNext(v, depth + 1);
+          }
+        }
+      };
+      walkNext(parsedNext?.props?.pageProps || parsedNext);
+      nextDataText = pieces.join('\n');
+    } catch {
+      // ignore invalid Next.js JSON
     }
   }
 
-  // Last-resort raw body text for div-only layouts
+  // Strip strictly non-readable technical elements and site chrome (preserve headers/footers inside <article>/<main>)
+  $('script, style, noscript, iframe, svg, canvas, template, form, .cookie, .popup, .modal, .breadcrumb, .breadcrumbs').remove();
+  $('body > header, body > footer, nav, .site-header, .site-footer, #masthead, #colophon').remove();
+
+  function formatTableMarkdown($table) {
+    const rows = [];
+    $table.find('tr').each((_, tr) => {
+      const cells = [];
+      $(tr)
+        .children('th, td')
+        .each((__, cell) => {
+          const txt = $(cell).text().replace(/\s+/g, ' ').trim().replace(/\|/g, '/');
+          cells.push(txt);
+        });
+      if (cells.some((c) => c.length > 0)) {
+        rows.push(cells);
+      }
+    });
+    if (!rows.length) return '';
+    const colCount = Math.max(...rows.map((r) => r.length));
+    const md = [];
+    rows.forEach((r, idx) => {
+      const padded = [...r, ...Array(Math.max(0, colCount - r.length)).fill('')];
+      md.push(`| ${padded.join(' | ')} |`);
+      if (idx === 0) {
+        md.push(`| ${Array(colCount).fill('---').join(' | ')} |`);
+      }
+    });
+    return md.join('\n');
+  }
+
+  function collectFullBlocks($root) {
+    const seen = new Set();
+    const out = [];
+    const blockTags = new Set([
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      'p', 'li', 'blockquote', 'pre', 'dt', 'dd', 'summary', 'figcaption',
+      'table', 'section', 'article', 'div', 'ul', 'ol', 'dl', 'main', 'aside', 'details',
+    ]);
+
+    function addLine(line) {
+      const clean = String(line || '').trim();
+      if (clean.length >= 2 && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    }
+
+    function walk($el) {
+      if (!$el || !$el.length) return;
+      const tag = ($el.prop('tagName') || '').toLowerCase();
+
+      if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)) {
+        const txt = $el.text().replace(/\s+/g, ' ').trim();
+        if (txt) {
+          const prefix = tag === 'h1' ? '# ' : tag === 'h2' ? '## ' : '### ';
+          addLine(`${prefix}${txt}`);
+        }
+        return;
+      }
+
+      if (tag === 'table') {
+        const md = formatTableMarkdown($el);
+        if (md) addLine(md);
+        return;
+      }
+
+      if (tag === 'ul' || tag === 'ol') {
+        const items = [];
+        let num = 1;
+        $el.children('li').each((_, li) => {
+          const liText = $(li).text().replace(/\s+/g, ' ').trim();
+          if (liText) {
+            items.push(tag === 'ol' ? `${num}. ${liText}` : `- ${liText}`);
+            num += 1;
+          }
+        });
+        if (items.length) addLine(items.join('\n'));
+        return;
+      }
+
+      if (['p', 'blockquote', 'pre', 'dt', 'dd', 'summary', 'figcaption'].includes(tag)) {
+        const txt = $el.text().replace(/\s+/g, ' ').trim();
+        if (txt) addLine(txt);
+        return;
+      }
+
+      const children = $el.children();
+      const hasNestedBlock = children.toArray().some((ch) => blockTags.has((ch.tagName || '').toLowerCase()));
+      if (!hasNestedBlock) {
+        const txt = $el.text().replace(/\s+/g, ' ').trim();
+        if (txt) addLine(txt);
+        return;
+      }
+
+      // Walk children in document order, also capturing direct bare text nodes when mixed with blocks
+      $el.contents().each((_, node) => {
+        if (node.type === 'text') {
+          const t = String(node.data || '').replace(/\s+/g, ' ').trim();
+          if (t.length >= 4) addLine(t);
+        } else if (node.type === 'tag') {
+          walk($(node));
+        }
+      });
+    }
+
+    walk($root);
+    return out;
+  }
+
+  // Prefer <main> or explicit content wrapper if it covers the page, otherwise extract ALL <article> / full <body>
+  let lines = [];
+  const mainEl = $('main, [role="main"], #main, #content, .site-main').first();
+  if (mainEl.length) {
+    lines = collectFullBlocks(mainEl);
+  } else if ($('article').length >= 1) {
+    $('article').each((_, art) => {
+      lines.push(...collectFullBlocks($(art)));
+    });
+  }
+
+  // Compare with cleaned <body>: if chosen root missed significant page sections (< 55% of body text), take full body!
+  $('aside, .sidebar, #sidebar, .widget-area').remove();
+  const bodyLines = collectFullBlocks($('body'));
+  const selectedJoined = lines.join('\n\n');
+  const bodyJoined = bodyLines.join('\n\n');
+
+  if (bodyJoined.length > selectedJoined.length * 1.45 || selectedJoined.length < 220) {
+    lines = bodyLines;
+  }
+
   let content = normalizeText(
     lines.length > 0 ? lines.join('\n\n') : $('body').text().replace(/\s+/g, ' ')
   );
+
+  if (nextDataText && nextDataText.length > content.length) {
+    content = normalizeText(`${content}\n\n${nextDataText}`);
+  }
 
   if (metaDesc && !content.toLowerCase().includes(metaDesc.toLowerCase().slice(0, 40))) {
     content = normalizeText(`${metaDesc}\n\n${content}`);
@@ -717,10 +923,6 @@ async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
       headers: BROWSER_HEADERS,
     });
 
-    if (!res.ok) {
-      throw new Error(`Website merespons dengan status HTTP ${res.status}`);
-    }
-
     const finalUrl = res.url || parsedUrl.toString();
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
 
@@ -744,24 +946,35 @@ async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
 
     const body = await res.text();
 
+    if (isAntiBotChallenge(body, res.status)) {
+      throw new Error(
+        'Situs tujuan dilindungi verifikasi anti-bot/CAPTCHA sehingga tidak dapat diambil otomatis.'
+      );
+    }
+
+    if (!res.ok) {
+      throw new Error(`Website merespons dengan status HTTP ${res.status}`);
+    }
+
     if (contentType.includes('text/plain') || contentType.includes('application/json')) {
       return {
         url: finalUrl,
         title: parsedUrl.hostname + parsedUrl.pathname,
-        content: normalizeText(body).slice(0, 35000),
+        content: normalizeText(body).slice(0, 60000),
         links: [],
         docLinks: [],
         externalLinks: [],
       };
     }
 
-    const { links, docLinks, externalLinks } = extractAllHyperlinks(body, finalUrl);
-    const extracted = extractCleanHtmlText(body);
+    let effectiveHtml = body;
+    let { links, docLinks, externalLinks } = extractAllHyperlinks(effectiveHtml, finalUrl);
+    let extracted = extractCleanHtmlText(effectiveHtml);
 
     // Also inspect dynamic inline AJAX tab/data loaders (e.g., interactive season/service tabs)
     let dynamicContent = '';
     try {
-      dynamicContent = await extractDynamicAjaxContent(body, finalUrl, controller.signal);
+      dynamicContent = await extractDynamicAjaxContent(effectiveHtml, finalUrl, controller.signal);
     } catch {
       dynamicContent = '';
     }
@@ -782,6 +995,28 @@ async function scrapeUrl(rawUrl, { timeoutMs = 25000 } = {}) {
     let combinedContent = normalizeText(
       [extracted.content, dynamicContent, refBlock].filter(Boolean).join('\n\n')
     );
+
+    // If page looks like a client-rendered JS SPA shell (not anti-bot), render full DOM once via headless browser
+    if (looksLikeJsRenderedShell(effectiveHtml, combinedContent.length)) {
+      const renderedDom = await renderWithHeadlessBrowser(finalUrl, 15000);
+      if (renderedDom && !isAntiBotChallenge(renderedDom, 200)) {
+        const renderedHyperlinks = extractAllHyperlinks(renderedDom, finalUrl);
+        const renderedExtracted = extractCleanHtmlText(renderedDom);
+        if (renderedExtracted.content.length > combinedContent.length) {
+          extracted = renderedExtracted;
+          combinedContent = renderedExtracted.content;
+          if (renderedHyperlinks.links.length > links.length) {
+            links = renderedHyperlinks.links;
+          }
+          if (renderedHyperlinks.docLinks.length > docLinks.length) {
+            docLinks = renderedHyperlinks.docLinks;
+          }
+          if (renderedHyperlinks.externalLinks.length > externalLinks.length) {
+            externalLinks = renderedHyperlinks.externalLinks;
+          }
+        }
+      }
+    }
 
     if (!combinedContent || combinedContent.length < 40) {
       const wpFallback = await tryFetchWordPressFallback(parsedUrl.origin, controller.signal);
@@ -1225,14 +1460,15 @@ async function readDirectUrlsInQuery(query) {
       let picked = [];
       if (queryTokens.length > 0) {
         picked = pageChunks
-          .map((cText) => ({
+          .map((cText, idx) => ({
             cText,
+            idx,
             rel: scoreTextAgainstTokens(cText, page.title, queryTokens),
           }))
-          .sort((a, b) => b.rel - a.rel)
-          .slice(0, 3);
+          .sort((a, b) => b.rel - a.rel || a.idx - b.idx)
+          .slice(0, 8);
       } else {
-        picked = pageChunks.slice(0, 3).map((cText) => ({ cText, rel: 0.9 }));
+        picked = pageChunks.slice(0, 8).map((cText) => ({ cText, rel: 0.9 }));
       }
 
       for (const p of picked) {

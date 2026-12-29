@@ -7,7 +7,7 @@ Dikembangkan sebagai proyek luaran magang berdasarkan kajian komparatif 5 kriter
 2. **Agentic Workflow** — dilengkapi **AI Router** lintas OPD (Super Agent → Specialized Agent), **API Data Live** (*API Connector* GET/POST dengan impor `cURL` & pengujian langsung), kontrol gaya bahasa (*System Prompt*), **Mode Fleksibel / Mode Ketat**, sitasi sumber, serta mekanisme *fallback* & eskalasi kontak resmi OPD.
 3. **Multi-Agent & Knowledge Isolation** — satu dashboard dapat mengelola banyak chatbot OPD secara terpisah (*Portal Pemkab Sleman*, *Dukcapil Sleman*, *Pariwisata Sleman*, dll.) dengan isolasi dokumen ketat per `agent_id`, termasuk fitur **Duplikat Chatbot** untuk mempercepat pembuatan chatbot OPD baru.
 4. **Embeddable** — dapat dipasang ke berbagai website Pemkab/OPD Sleman melalui 1 baris `<script>` floating widget (berbasis Shadow DOM, mendukung riwayat sementara per sesi & tombol mulai chat baru), `<iframe>`, maupun REST API publik dengan *Domain Whitelist* dan *Rate Limiting*.
-5. **Production Ready** — dilengkapi autentikasi admin (termasuk **Ganti Kata Sandi Admin**), **Studio Setup 5 Langkah** (*Dasar*, *Pengetahuan*, *Pengaturan AI*, *Tampilan & Embed*, *Uji Coba Interaktif + Inspektor Jawaban*), **Percakapan & Evaluasi AI** dengan **Ekspor CSV**, serta **Pertanyaan Belum Terjawab** yang dapat diubah menjadi FAQ resmi dalam 1 klik.
+5. **Production Ready** — dilengkapi autentikasi admin (termasuk **Ganti Kata Sandi Admin**), **Studio Setup 5 Langkah** (*Dasar*, *Pengetahuan*, *Pengaturan AI*, *Tampilan & Embed*, *Uji Coba Interaktif + Inspektor Jawaban*), **Percakapan & Evaluasi AI**, serta **Pertanyaan Belum Terjawab** yang dapat diubah menjadi FAQ resmi dalam 1 klik.
 
 ---
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Send, Sparkles } from 'lucide-react';
+import { Send } from 'lucide-react';
 import type { WidgetConfig } from '../types';
 
 interface WidgetPreviewProps {
@@ -80,12 +80,8 @@ export const WidgetPreview: React.FC<WidgetPreviewProps> = ({
             <div className="bg-white border border-slate-200 rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-xs text-slate-700 space-y-1.5">
               <div>
                 Berikut informasi resmi dari{' '}
-                <strong>{opdName || widget.headerTitle}</strong> sesuai dokumen &amp;
-                sumber yang telah terindeks di SIDA.
-              </div>
-              <div className="pt-1.5 border-t border-dashed border-slate-200 flex items-center gap-1 text-[10px] text-slate-500">
-                <Sparkles className="w-3 h-3 text-[#0A3C75]" />
-                Sumber: Basis Pengetahuan {widget.headerTitle || 'SIDA'}
+                <strong>{opdName || widget.headerTitle}</strong> sesuai
+                basis pengetahuan layanan publik.
               </div>
             </div>
           </div>

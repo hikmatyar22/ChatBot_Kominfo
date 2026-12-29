@@ -1,0 +1,114 @@
+LAYANAN, STANDAR PELAYANAN, SOP, DAN INFORMASI PUBLIK DISKOMINFO SLEMAN
+
+========================================================================
+I. PIMPINAN BIDANG, KEPEGAWAIAN, DAN PROGRAM KEGIATAN DISKOMINFO SLEMAN
+========================================================================
+Kepala Dinas Komunikasi dan Informatika (Diskominfo) Kabupaten Sleman adalah Budi Santosa, S.T., M.Eng., M.Eng., dengan Sekretaris Dinas Aisyah Inayati Suryani, S.E., M.Si., Kepala Bidang Infrastruktur TI dan Pengendalian Telekomunikasi Aris Bintoro, S.T., M.Eng., Kepala Bidang Layanan e-Government dan Persandian Dedy Dwi Cahyono, S.Kom., dan Kepala Bidang Informasi dan Komunikasi Publik Emmy Wulan Arumdati, S.Sos., M.A., M.S.E.
+
+Dokumen Daftar Pejabat dan Pegawai ASN Diskominfo Sleman (PNS, PPPK, dan PPPK Paruh Waktu):
+- Daftar Pejabat Struktural Diskominfo Sleman per Oktober 2026: `Pejabat-Struktural-Dinas-Kominfo-per-Oktober-2026.pdf` (`https://kominfo.slemankab.go.id/wp-content/uploads/2026/10/Pejabat-Struktural-Dinas-Kominfo-per-Oktober-2026.pdf`)
+- Daftar Pejabat dan Pegawai Diskominfo Sleman update per 20 Oktober 2026: `Pejabat-dan-Pegawai-Dinas-Kominfo-update-per-20-Oktober-2026.pdf` (`https://kominfo.slemankab.go.id/wp-content/uploads/2026/10/Pejabat-dan-Pegawai-Dinas-Kominfo-update-per-20-Oktober-2026.pdf`)
+
+Program, Capaian Kinerja, dan Anggaran (DPA) Diskominfo Sleman:
+- Target dan Capaian Program dan Kegiatan (Formulir E.81 PDF): tersedia lengkap untuk Tahun Anggaran 2026 (Triwulan I & II), 2025 (Triwulan I-IV), 2024 (Triwulan I-IV), 2023 (Triwulan I-IV), dan 2022 (Triwulan I-IV).
+- Jadwal Pelaksanaan dan Penanggung Jawab Pelaksana Program: tersedia dokumen PDF tahun 2022, 2023, 2024, 2025, dan 2026.
+- Dokumen Pelaksanaan Anggaran (DPA) Diskominfo: Tahun 2026 (`Anggaran-Dinas-Kominfo-2026.pdf`), 2025 (`DPA-MURNI-2025.pdf`), 2024 (`DPA-2024-Murni.pdf`), 2023 (`1.-DPA-2023.pdf`), 2022 (`DPA-2022-Dinas-Kominfo-signed.pdf`), serta tahun 2018-2021.
+
+========================================================================
+II. STANDAR PELAYANAN (SP) DAN SURVEY KEPUASAN MASYARAKAT (SKM)
+========================================================================
+Dinas Kominfo Kabupaten Sleman menetapkan 4 dokumen Standar Pelayanan (SP) resmi tahun 2026 serta melaksanakan Survey Kepuasan Masyarakat (SKM) berskala Likert 1 sampai 4 terhadap 10 jenis layanan publik Diskominfo.
+
+A. Empat Dokumen Standar Pelayanan (SP) Resmi Diskominfo Sleman:
+1. Standar Pelayanan Pembuatan Subdomain Instansi (`SP-Subdomain-2026.pdf`: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/07/SP-Subdomain-2026.pdf`)
+2. Standar Pelayanan Pengelolaan Pengaduan "Lapor Sleman" (`Standar-Pelayanan-Lapor-2026.pdf`: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/07/Standar-Pelayanan-Lapor-2026.pdf`)
+3. Standar Pelayanan Permohonan Rekomendasi Cellplan / Menara Telekomunikasi (`SP-Cell-Plan-2026.pdf`: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/07/SP-Cell-Plan-2026.pdf`)
+4. Standar Pelayanan Informasi Closed-Circuit Television (CCTV) Publik (`SP-CCTV-Publik-2026.pdf`: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/07/SP-CCTV-Publik-2026.pdf`)
+
+B. Daftar 10 Layanan pada Survey Kepuasan Masyarakat (SKM) Diskominfo Sleman:
+Survei kepuasan menggunakan skala Likert rentang 1 s.d. 4 (bidang infrastruktur TI & pengendalian telekomunikasi, e-government & persandian, serta informasi & komunikasi publik) pada tautan `https://kominfo.slemankab.go.id/survey-kepuasan-masyarakat/` mencakup:
+1. Layanan aplikasi dan informatika
+2. Layanan infrastruktur teknologi informasi
+3. Layanan pengendalian telekomunikasi
+4. Layanan permohonan informasi publik / PPID
+5. Layanan aduan warga
+6. Layanan persandian
+7. Layanan statistik
+8. Layanan peminjaman ruang
+9. Permohonan rekaman CCTV
+10. Permohonan peliputan
+
+========================================================================
+III. 14 STANDAR OPERASIONAL PROSEDUR (SOP) PELAYANAN PUBLIK
+========================================================================
+Selain SOP internal dinas, Diskominfo Sleman menerbitkan 14 dokumen SOP Pelayanan Publik resmi yang dapat diakses warga pada menu SOP Pelayanan Publik:
+1. SOP Pelayanan Permohonan Informasi Publik
+2. SOP Pengajuan Keberatan Informasi Publik
+3. SOP Pengujian Konsekuensi
+4. SOP Penetapan, Pemutakhiran, dan Pengumuman Daftar Informasi Publik
+5. SOP Pendokumentasian Informasi Publik
+6. SOP Pengumuman Informasi Publik yang Wajib Diumumkan Secara Serta-Merta
+7. SOP Pelayanan Pengaduan "Lapor Sleman" (Admin Pelaksana)
+8. SOP Pelindungan Data Pribadi dalam Publikasi Website Medsos
+9. SOP Pelayanan Pengaduan "Lapor Sleman" (Admin Utama)
+10. SOP Permohonan Rekomendasi Cellplan
+11. SOP Pembuatan Subdomain Instansi
+12. SOP Pelayanan Informasi CCTV Publik
+13. SOP Pelayanan dan Pemanfaatan Data Tunggal Sosial dan Ekonomi Nasional (DTSEN)
+14. SOP Permohonan Data Tunggal Sosial dan Ekonomi Nasional (DTSEN)
+
+========================================================================
+IV. KLASIFIKASI INFORMASI PUBLIK PPID (SK NO. 21/Kep.Ka.Dinas/VIII/2025)
+========================================================================
+Berdasarkan Keputusan Kepala Dinas Komunikasi dan Informatika Kabupaten Sleman selaku PPID Pemerintah Kabupaten Sleman Nomor 21/Kep.Ka.Dinas/VIII/2025 tentang Daftar Informasi Publik Pemerintah Kabupaten Sleman, informasi publik dikelompokkan menjadi Informasi Serta-Merta, Informasi Berkala (99 entri dalam 15 kategori), dan Informasi Setiap Saat (129 entri dalam 10 kategori).
+
+A. Informasi Publik Wajib Diumumkan Serta-Merta:
+1. Informasi tentang bencana alam (gempa bumi, erupsi Merapi, kekeringan, hama penyakit tanaman, epidemik, Kejadian Luar Biasa/KLB):
+   - Tingkat Aktivitas Merapi 2018
+   - Instruksi Bupati Sleman No. 443-0021 tentang Kewaspadaan dan Penanganan COVID-19
+   - Pedoman Evakuasi Bencana Gempa Bumi
+   - Pedoman Pencegahan dan Penanggulangan Kebakaran Serta Penyelamatan Diri
+2. Informasi tentang rencana gangguan terhadap utilitas dan pelayanan publik:
+   - Maintenance e-mail Slemankab
+   - Maintenance jaringan internet (28 Juli 2020, 23 September 2020, 26 September 2020, 2 Oktober 2020) dan gangguan jaringan internet 15 Agustus 2021
+   - Cybercrime Alert
+   - Gangguan layanan Tanda Tangan Elektronik (TTE) 15 Desember 2026
+
+B. Informasi Publik Wajib Diumumkan Berkala (99 entri dalam 15 kategori):
+1. Visi dan Misi
+2. Profil OPD
+3. Profil Kepala OPD
+4. Program dan Kegiatan, Proses Bisnis, dan Peta Proses Bisnis
+5. Agenda
+6. Ringkasan Informasi Kinerja / LKjIP 2017-2025 dan IKU
+7. Laporan Keuangan 2018-2026
+8. Rencana Umum Pengadaan (RUP) 2017-2026
+9. Prosedur Peringatan Dini dan Evakuasi Keadaan Darurat
+10. Prosedur Memperoleh Informasi Publik / Alur PPID dan SOP
+11. Perjanjian Kinerja 2019-2026
+12. Tata Cara Pengaduan via Lapor Sleman (`https://lapor.slemankab.go.id/`)
+13. Ringkasan Laporan Akses Informasi Publik 2019-2025 dan Rekap Aduan 2017-2025
+14. Daftar LHKPN
+15. Pengaduan Penyalahgunaan Wewenang
+
+C. Informasi Publik Wajib Diumumkan Setiap Saat (129 entri dalam 10 kategori):
+1. Daftar Informasi Publik (`SK-DIP-2026.pdf`) dan Daftar Informasi Dikecualikan (`SK-DIK.pdf`)
+2. Peraturan, Keputusan, dan Kebijakan termasuk JDIH
+3. Pedoman Organisasi, Administrasi, Kepegawaian, dan Keuangan (SOP, Maklumat Pelayanan 2026, Standar Pelayanan, Standar Biaya Layanan Informasi Publik, Jam Buka Pelayanan Ramadhan)
+4. Data Statistik (IKM 2017-2026, Nilai Tukar Petani, Literasi Digital, Kemiskinan, Booklet Lebih Dekat dengan Kabupaten Sleman, Peta Jalan Pembangunan Statistik 2025-2045)
+5. Informasi Ketenagakerjaan / SDM 2017-2026
+6. Surat Menyurat Pimpinan 2024-2026
+7. Data Perbendaharaan / Inventaris Aset 2017-2026
+8. Rencana Strategis (Renstra) 2017-2029 dan Rencana Kerja (Renja) 2018-2027
+9. Perjanjian Kerja Sama (PKS) dengan Pihak Ketiga 2023-2026
+10. Siaran Pers
+
+========================================================================
+V. KEBIJAKAN PRIVASI PORTAL DISKOMINFO SLEMAN
+========================================================================
+Kebijakan Privasi pada portal Diskominfo Sleman mengatur tata kelola data pengguna situs web secara transparan dan aman:
+1. Pengakuan dan Persetujuan: Dengan mendaftarkan diri dan menggunakan layanan situs web Diskominfo, pengguna menyatakan telah membaca, memahami, dan menyetujui Kebijakan Privasi beserta Ketentuan Penggunaan.
+2. Pengumpulan Informasi Otomatis: Server secara otomatis merekam alamat IP perangkat, jenis dan versi browser, jenis dan versi sistem operasi, preferensi bahasa, halaman sebelum berkunjung, halaman yang dikunjungi, waktu akses, dan statistik penggunaan guna identifikasi penyalahgunaan serta statistik non-pribadi.
+3. Pengumpulan Informasi Pribadi Sukarela: Pengunjung dapat menelusuri situs secara anonim; data pribadi (seperti nama, email, nomor telepon, atau alamat) hanya diminta saat memanfaatkan fitur registrasi, akun, atau komunikasi tertentu dan dikelola untuk menjawab pertanyaan serta mengirim pemberitahuan layanan. Pengguna dapat memperbarui atau meninjau informasi pribadinya sesuai ketentuan retensi hukum.
+4. Cookies dan Sinyal Jangan Lacak: Situs menggunakan cookies untuk kenyamanan dan statistik (bukan menjalankan program atau mengirim virus) dan dapat ditolak melalui pengaturan peramban. Situs tidak melacak aktivitas penjelajahan pengguna lintas situs web pihak ketiga.
+5. Tautan Eksternal, Keamanan, dan Pelanggaran Data: Tautan ke situs pihak ketiga berada di luar kendali dan kebijakan privasi Diskominfo. Data diamankan dengan perlindungan administratif, teknis, dan fisik pada lingkungan server terkendali; apabila terjadi insiden pelanggaran data berisiko, Diskominfo berhak melakukan penyelidikan, berkoordinasi dengan penegak hukum, serta menyampaikan pemberitahuan melalui situs web, media sosial, dan/atau email pengguna terdampak.

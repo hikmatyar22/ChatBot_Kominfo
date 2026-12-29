@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { db } = require('../db');
-const { requireAuth } = require('../auth');
+const { requireAuth, requireSuperAdmin, requireAgentAccess, normalizeRole } = require('../auth');
 
 const router = express.Router();
 
@@ -30,6 +30,13 @@ function serializeAgent(row) {
 }
 
 router.get('/', requireAuth, (req, res) => {
+  const isSuper = normalizeRole(req.user.role) === 'super_admin';
+  if (!isSuper && !req.user.assigned_agent_id) {
+    return res.json({ agents: [] });
+  }
+
+  const whereClause = isSuper ? '' : 'WHERE a.id = ?';
+  const params = isSuper ? [] : [req.user.assigned_agent_id];
   const rows = db
     .prepare(
       `SELECT a.*,
@@ -38,15 +45,20 @@ router.get('/', requireAuth, (req, res) => {
               (SELECT COUNT(*) FROM api_connectors ac WHERE ac.agent_id = a.id AND ac.enabled = 1) AS connector_count,
               (SELECT COUNT(*) FROM conversations c WHERE c.agent_id = a.id) AS conversation_count
        FROM agents a
+       ${whereClause}
        ORDER BY CASE WHEN a.agent_role = 'super' THEN 0 ELSE 1 END, a.created_at ASC`
     )
-    .all();
+    .all(...params);
 
   return res.json({ agents: rows.map(serializeAgent) });
 });
 
-function attachConnectedSpecialized(serialized) {
+function attachConnectedSpecialized(serialized, isSuperAdmin = true) {
   if (!serialized) return null;
+  if (!isSuperAdmin) {
+    serialized.connected_specialized_agents = [];
+    return serialized;
+  }
   const specialized = db
     .prepare(
       `SELECT a.id, a.name, a.slug, a.opd_name, a.routing_keywords,
@@ -61,7 +73,7 @@ function attachConnectedSpecialized(serialized) {
   return serialized;
 }
 
-router.get('/:id', requireAuth, (req, res) => {
+router.get('/:id', requireAuth, requireAgentAccess('id'), (req, res) => {
   const row = db
     .prepare(
       `SELECT a.*,
@@ -70,17 +82,18 @@ router.get('/:id', requireAuth, (req, res) => {
               (SELECT COUNT(*) FROM api_connectors ac WHERE ac.agent_id = a.id AND ac.enabled = 1) AS connector_count,
               (SELECT COUNT(*) FROM conversations c WHERE c.agent_id = a.id) AS conversation_count
        FROM agents a
-       WHERE a.id = ? OR a.slug = ?`
+       WHERE a.id = ?`
     )
-    .get(req.params.id, req.params.id);
+    .get(req.targetAgent.id);
 
   if (!row) {
     return res.status(404).json({ error: 'Agent chatbot tidak ditemukan.' });
   }
-  return res.json({ agent: attachConnectedSpecialized(serializeAgent(row)) });
+  const isSuper = normalizeRole(req.user.role) === 'super_admin';
+  return res.json({ agent: attachConnectedSpecialized(serializeAgent(row), isSuper) });
 });
 
-router.post('/', requireAuth, (req, res) => {
+router.post('/', requireAuth, requireSuperAdmin, (req, res) => {
   const {
     name,
     opd_name,
@@ -155,10 +168,24 @@ router.post('/', requireAuth, (req, res) => {
   return res.status(201).json({ agent: serializeAgent(created) });
 });
 
-router.put('/:id', requireAuth, (req, res) => {
-  const existing = db.prepare('SELECT * FROM agents WHERE id = ?').get(req.params.id);
-  if (!existing) {
-    return res.status(404).json({ error: 'Agent chatbot tidak ditemukan.' });
+router.put('/:id', requireAuth, requireAgentAccess('id'), (req, res) => {
+  const existing = req.targetAgent;
+  const isSuper = normalizeRole(req.user.role) === 'super_admin';
+
+  if (!isSuper) {
+    const triedChangeRestricted =
+      (req.body.status !== undefined && req.body.status !== existing.status) ||
+      (req.body.agent_role !== undefined && req.body.agent_role !== (existing.agent_role || 'specialized')) ||
+      (req.body.enable_router !== undefined && Boolean(req.body.enable_router) !== Boolean(existing.enable_router)) ||
+      (req.body.routing_keywords !== undefined &&
+        String(req.body.routing_keywords) !== String(existing.routing_keywords || ''));
+
+    if (triedChangeRestricted) {
+      return res.status(403).json({
+        error:
+          'Akses ditolak. Hanya Super Admin Diskominfo yang dapat mengubah status aktif, peran AI Router, atau kata kunci routing lintas OPD.',
+      });
+    }
   }
 
   // Strict field validations
@@ -183,15 +210,27 @@ router.put('/:id', requireAuth, (req, res) => {
     ? { ...currentWidget, ...req.body.widget_config }
     : currentWidget;
 
-  const nextRole = req.body.agent_role ?? existing.agent_role ?? 'specialized';
-  const nextEnableRouter =
-    req.body.enable_router !== undefined
+  const nextRole = isSuper
+    ? req.body.agent_role ?? existing.agent_role ?? 'specialized'
+    : existing.agent_role ?? 'specialized';
+  const nextEnableRouter = isSuper
+    ? req.body.enable_router !== undefined
       ? req.body.enable_router
         ? 1
         : 0
-      : existing.enable_router;
+      : existing.enable_router
+    : existing.enable_router;
+  const nextStatus = isSuper ? req.body.status ?? existing.status : existing.status;
+  const nextRoutingKeywords = isSuper
+    ? req.body.routing_keywords ?? existing.routing_keywords ?? ''
+    : existing.routing_keywords ?? '';
 
-  const nextProvider = req.body.llm_provider ?? existing.llm_provider ?? 'local_rag';
+  const nextProvider = req.body.llm_provider ?? existing.llm_provider ?? 'gemini';
+  if (req.body.llm_provider === 'local_rag') {
+    return res.status(400).json({
+      error: 'Opsi Dokumen Offline sudah dihapus. Silakan pilih Google Gemini, Groq AI, atau Ollama Lokal.',
+    });
+  }
   const nextApiKey =
     req.body.llm_api_key !== undefined && !String(req.body.llm_api_key).startsWith('••••')
       ? String(req.body.llm_api_key).trim()
@@ -241,10 +280,10 @@ router.put('/:id', requireAuth, (req, res) => {
     req.body.name !== undefined ? String(req.body.name).trim() : existing.name,
     req.body.opd_name !== undefined ? String(req.body.opd_name).trim() : existing.opd_name,
     req.body.description !== undefined ? String(req.body.description).trim() : existing.description,
-    req.body.status ?? existing.status,
+    nextStatus,
     nextRole,
     nextRole === 'super' ? nextEnableRouter : 0,
-    req.body.routing_keywords ?? existing.routing_keywords ?? '',
+    nextRoutingKeywords,
     req.body.system_prompt ?? existing.system_prompt,
     req.body.tone ?? existing.tone,
     nextProvider,
@@ -272,11 +311,11 @@ router.put('/:id', requireAuth, (req, res) => {
     )
     .get(existing.id);
 
-  return res.json({ agent: attachConnectedSpecialized(serializeAgent(updated)) });
+  return res.json({ agent: attachConnectedSpecialized(serializeAgent(updated), isSuper) });
 });
 
 // Duplicate an existing chatbot's style, persona, and AI settings (strictly isolated empty knowledge base)
-router.post('/:id/duplicate', requireAuth, (req, res) => {
+router.post('/:id/duplicate', requireAuth, requireSuperAdmin, (req, res) => {
   const src = db.prepare('SELECT * FROM agents WHERE id = ?').get(req.params.id);
   if (!src) {
     return res.status(404).json({ error: 'Agent chatbot sumber tidak ditemukan.' });
@@ -435,9 +474,8 @@ async function fetchLiveModels({ provider, apiKey, ollamaUrl, signal }) {
 }
 
 // Fetch live available models for Gemini, Groq, or Ollama
-router.post('/:id/fetch-models', requireAuth, async (req, res) => {
-  const existing = db.prepare('SELECT * FROM agents WHERE id = ?').get(req.params.id);
-  if (!existing) return res.status(404).json({ error: 'Agent tidak ditemukan.' });
+router.post('/:id/fetch-models', requireAuth, requireAgentAccess('id'), async (req, res) => {
+  const existing = req.targetAgent;
 
   const provider = String(req.body?.provider || existing.llm_provider || '');
   const rawKey = String(req.body?.apiKey || '').trim();
@@ -470,11 +508,8 @@ router.post('/:id/fetch-models', requireAuth, async (req, res) => {
 });
 
 // Live test endpoint for Gemini or Groq API Key right inside Studio AI Config
-router.post('/:id/test-llm', requireAuth, async (req, res) => {
-  const existing = db.prepare('SELECT * FROM agents WHERE id = ?').get(req.params.id);
-  if (!existing) {
-    return res.status(404).json({ error: 'Agent tidak ditemukan.' });
-  }
+router.post('/:id/test-llm', requireAuth, requireAgentAccess('id'), async (req, res) => {
+  const existing = req.targetAgent;
 
   const provider = String(req.body?.provider || existing.llm_provider || '');
   const model = String(req.body?.model || existing.llm_model || '');
@@ -593,7 +628,7 @@ router.post('/:id/test-llm', requireAuth, async (req, res) => {
   }
 });
 
-router.delete('/:id', requireAuth, (req, res) => {
+router.delete('/:id', requireAuth, requireSuperAdmin, (req, res) => {
   const existing = db.prepare('SELECT id FROM agents WHERE id = ?').get(req.params.id);
   if (!existing) {
     return res.status(404).json({ error: 'Agent chatbot tidak ditemukan.' });

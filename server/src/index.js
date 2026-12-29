@@ -8,6 +8,7 @@ const cors = require('cors');
 require('./db');
 
 const authRoutes = require('./routes/authRoutes');
+const userRoutes = require('./routes/userRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const agentRoutes = require('./routes/agentRoutes');
 const knowledgeRoutes = require('./routes/knowledgeRoutes');
@@ -54,6 +55,7 @@ app.get('/api/health', (req, res) => {
 
 // Core API routes
 app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/agents', agentRoutes);
 app.use('/api/agents', knowledgeRoutes);

@@ -17,6 +17,7 @@ import type { Agent } from '../../types';
 
 interface ConfigTabProps {
   agent: Agent;
+  isSuperAdmin?: boolean;
   onUpdated: (agent: Agent) => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -51,12 +52,6 @@ const PERSONA_TEMPLATES = [
 
 const LLM_OPTIONS = [
   {
-    id: 'local_rag' as const,
-    title: 'Langsung dari Dokumen',
-    desc: 'Menampilkan isi Dokumen, URL & FAQ secara langsung tanpa API Key dan tanpa internet.',
-    badge: 'Gratis • Offline',
-  },
-  {
     id: 'gemini' as const,
     title: 'Dokumen + Google Gemini',
     desc: 'Mengambil fakta dari Dokumen & URL kamu, lalu Gemini merangkai jawaban agar luwes & natural.',
@@ -78,17 +73,16 @@ const LLM_OPTIONS = [
 
 export const ConfigTab: React.FC<ConfigTabProps> = ({
   agent,
+  isSuperAdmin = true,
   onUpdated,
   onNotify,
   onDirtyChange,
   onOpenAgent,
 }) => {
-  const savedProvider =
-    agent.llm_provider === 'gemini' ||
-    agent.llm_provider === 'groq' ||
-    agent.llm_provider === 'ollama'
+  const savedProvider: 'ollama' | 'gemini' | 'groq' =
+    agent.llm_provider === 'groq' || agent.llm_provider === 'ollama'
       ? agent.llm_provider
-      : 'local_rag';
+      : 'gemini';
 
   const [form, setForm] = useState({
     agent_role: agent.agent_role || 'specialized',
@@ -96,7 +90,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
     routing_keywords: agent.routing_keywords || '',
     system_prompt: agent.system_prompt,
     tone: agent.tone,
-    llm_provider: savedProvider as 'local_rag' | 'ollama' | 'gemini' | 'groq',
+    llm_provider: savedProvider,
     llm_model: agent.llm_model || '',
     llm_api_key: agent.llm_api_key || '',
     llm_base_url: agent.llm_base_url || '',
@@ -167,7 +161,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
       routing_keywords: agent.routing_keywords || '',
       system_prompt: agent.system_prompt,
       tone: agent.tone,
-      llm_provider: savedProvider as 'local_rag' | 'ollama' | 'gemini' | 'groq',
+      llm_provider: savedProvider,
       llm_model: agent.llm_model || '',
       llm_api_key: agent.llm_api_key || '',
       llm_base_url: agent.llm_base_url || '',
@@ -184,7 +178,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
     }
   }, [agent.id]);
 
-  function selectProvider(provider: 'local_rag' | 'ollama' | 'gemini' | 'groq') {
+  function selectProvider(provider: 'ollama' | 'gemini' | 'groq') {
     setOllamaResult(null);
     setApiTestResult(null);
     setLiveModels([]);
@@ -215,7 +209,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
       llm_model: nextModel,
       llm_base_url: nextBaseUrl,
       llm_api_key: nextApiKey,
-      allow_general_ai: provider === 'local_rag' ? false : form.allow_general_ai || true,
+      allow_general_ai: form.allow_general_ai || true,
     });
 
     if ((provider === 'gemini' || provider === 'groq') && nextApiKey) {
@@ -366,7 +360,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
         </div>
 
         <div className="p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {LLM_OPTIONS.map((opt) => {
               const active = form.llm_provider === opt.id;
               return (
@@ -654,8 +648,9 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
         </div>
       </div>
 
-      {/* Card 2: Peran Chatbot & AI Router */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden">
+      {/* Card 2: Peran Chatbot & AI Router (Super Admin Diskominfo only; Admin Dinas gets read-only summary) */}
+      {isSuperAdmin ? (
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden">
         <div className="sleman-card-header px-5 py-4 border-b border-slate-200/90 flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
             <GitBranch className="w-4 h-4" />
@@ -722,7 +717,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
                   onChange={(e) =>
                     setForm({ ...form, routing_keywords: e.target.value })
                   }
-                  placeholder="Contoh: ktp, kk, akta, dukcapil"
+                  placeholder="Contoh: ppid, wifi padukuhan, informasi publik, spbe"
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
                 />
               </div>
@@ -773,7 +768,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
                             </>
                           ) : (
                             <span className="text-[#0A3C75] font-semibold">
-                              ⚠ Belum ada kata kunci topik — klik untuk mengatur
+                              Belum ada kata kunci topik — klik untuk mengatur
                             </span>
                           )}
                         </div>
@@ -785,6 +780,26 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
             )}
         </div>
       </div>
+      ) : (
+        <div className="rounded-2xl border border-[#CBD8EA] bg-[#F6F9FC] px-5 py-4 flex items-start gap-3">
+          <div className="w-8 h-8 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shrink-0 mt-0.5">
+            <GitBranch className="w-4 h-4" />
+          </div>
+          <div className="text-xs text-slate-600 leading-relaxed">
+            <div className="font-bold text-slate-900">
+              Peran Chatbot:{' '}
+              <span className="text-[#0A3C75]">
+                {form.agent_role === 'super'
+                  ? 'Super Agent (Portal Utama)'
+                  : 'Specialized Agent (Khusus 1 OPD)'}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11.5px] text-slate-500">
+              Pengaturan peran AI Router lintas OPD dan kata kunci routing dikelola terpusat oleh Super Admin Diskominfo.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Collapsible Advanced AI Settings */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.03)] overflow-hidden">

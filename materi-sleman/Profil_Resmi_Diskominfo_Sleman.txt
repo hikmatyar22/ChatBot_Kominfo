@@ -1,0 +1,100 @@
+PROFIL DAN LAYANAN RESMI DINAS KOMUNIKASI DAN INFORMATIKA (DISKOMINFO) KABUPATEN SLEMAN
+(Kompilasi Materi Resmi Website Diskominfo Kabupaten Sleman - kominfo.slemankab.go.id)
+
+================================================================================
+BAGIAN 1: SEJARAH, DASAR HUKUM & VISI MISI DISKOMINFO SLEMAN
+================================================================================
+
+--- 1.1 Sejarah & Pembentukan Diskominfo Sleman ---
+Dinas Komunikasi dan Informatika (Diskominfo) Kabupaten Sleman merupakan organisasi perangkat daerah hasil penataan kelembagaan tahun 2016 dan resmi beroperasi sejak tanggal 3 Januari 2017.
+Diskominfo dibentuk berdasarkan Peraturan Daerah (Perda) Kabupaten Sleman Nomor 11 Tahun 2016 tentang Pembentukan dan Susunan Perangkat Daerah Kabupaten Sleman (diubah dengan Perda No. 1 Tahun 2020), sedangkan kedudukan, susunan organisasi, tugas dan fungsi, serta tata kerja perangkat daerah diatur dalam Peraturan Bupati (Perbup) Sleman Nomor 6 Tahun 2024.
+
+Diskominfo Kabupaten Sleman merupakan penggabungan dari:
+1. Urusan komunikasi dan informatika (sebelumnya berada di Dinas Perhubungan, Komunikasi, dan Informatika).
+2. Urusan data statistik (sebelumnya menjadi kewenangan Badan Perencanaan Pembangunan Daerah).
+3. Sebagian urusan kehumasan (sebelumnya berada di Sekretariat Daerah).
+
+--- 1.2 Visi & Misi (Periode 2025 - 2030) ---
+Visi:
+"Membangun Masyarakat Kabupaten Sleman yang Maju, Adil Makmur, Lestari dan Berkeadaban"
+
+Misi:
+1. Meningkatkan pembangunan manusia yang produktif, berkualitas dan berkepribadian melalui sektor pendidikan dan pelatihan.
+2. Meningkatkan kualitas sarana dan prasarana, guna menjamin pembangunan berkelanjutan dan berkeadilan.
+3. Menjamin akses kesehatan yang adil dan pelestarian lingkungan hidup yang berkelanjutan.
+4. Mewujudkan keadilan sosial ekonomi melalui sektor pertanian, UMKM, pariwisata, serta sektor ekonomi inklusif dan kreatif.
+5. Mewujudkan reformasi birokrasi bebas korupsi, kolusi, dan nepotisme, serta menjunjung tinggi tegaknya hukum demi menjamin hak-hak rakyat.
+6. Pemajuan kebudayaan dalam semangat kebhinekaan, toleransi, dan keistimewaan Daerah Istimewa Yogyakarta.
+
+================================================================================
+BAGIAN 2: PROFIL PIMPINAN & STRUKTUR ORGANISASI DISKOMINFO SLEMAN
+================================================================================
+
+--- 2.1 Profil Pimpinan Diskominfo Kabupaten Sleman ---
+Kepala Dinas Komunikasi dan Informatika Kabupaten Sleman:
+- Nama: Budi Santosa, S.T., M.Eng., M.Eng.
+- Pangkat: Pembina Tingkat I (IV/b)
+- Pendidikan: S-2 Teknik Sipil (Yamaguchi University), S-2 Perencanaan Kota dan Daerah (UGM)
+- Kontak: Telp (0274) 868405 | Email: kominfo@slemankab.go.id
+- Riwayat Kepala Dinas sebelumnya: Intriati Yudatiningsih, M.Kes (2017-2018), Eka Suryo Prihantoro, S.Si., M.Kom. (2018-2024).
+
+Sekretaris Dinas Komunikasi dan Informatika Kabupaten Sleman:
+- Nama: Aisyah Inayati Suryani, S.E., M.Si.
+- Pangkat: Pembina Tingkat I (IV/b)
+- Pendidikan: S-1 Akuntansi (UII), S-2 Magister Ekonomi Pembangunan (UGM)
+- Riwayat Sekretaris Dinas sebelumnya: Eka Suryo Prihantoro (2017-2018), Purwati (2018-2024), Noor Hidayati Zakiyah Pramulani (2024-2025), Budi Santosa (2025).
+
+--- 2.2 Struktur Organisasi (Perbup Sleman Nomor 6 Tahun 2024) ---
+Struktur organisasi Dinas Komunikasi dan Informatika (Diskominfo) Kabupaten Sleman terdiri dari Kepala Dinas, Sekretariat (Subbagian Umum & Kepegawaian; Subbagian Keuangan, Perencanaan & Evaluasi), Bidang Infrastruktur Teknologi Informasi dan Pengendalian Telekomunikasi, Bidang Layanan e-Government dan Persandian, Bidang Informasi dan Komunikasi Publik, serta Kelompok Jabatan Fungsional.
+
+Rincian unit kerja pada Struktur Organisasi Diskominfo Sleman:
+1. Kepala Dinas
+2. Sekretariat:
+   - Subbagian Umum dan Kepegawaian
+   - Subbagian Keuangan, Perencanaan dan Evaluasi
+3. Bidang Infrastruktur Teknologi Informasi dan Pengendalian Telekomunikasi:
+   - Tim Kerja / Kelompok Substansi Infrastruktur Teknologi Informasi (jaringan, hotspot/WiFi publik, CCTV area publik, VoIP/telepon)
+   - Tim Kerja / Kelompok Substansi Pengelolaan Pusat Data (ruang pusat data, pengamanan server & pemulihan data)
+   - Tim Kerja / Kelompok Substansi Pengendalian Telekomunikasi (pembinaan infrastruktur telekomunikasi, radio komunitas, rekomendasi cellplan)
+4. Bidang Layanan e-Government dan Persandian:
+   - Tim Kerja / Kelompok Substansi Aplikasi dan Integrasi Sistem Informasi (aplikasi pemerintahan/layanan publik, interoperabilitas data)
+   - Tim Kerja / Kelompok Substansi Layanan Informatika (portal website/subdomain pemda, tata kelola e-Gov/SPBE, ekosistem Sleman Smart Regency, software legal)
+   - Seksi Persandian (tata kelola persandian, pengamanan informasi & persandian, TTE)
+5. Bidang Informasi dan Komunikasi Publik:
+   - Tim Kerja / Kelompok Substansi Pengelolaan Informasi Publik (layanan PPID, media center, hubungan media)
+   - Tim Kerja / Kelompok Substansi Komunikasi Publik dan Pelayanan Pengaduan (diseminasi informasi, media sosial, call center, Lapor Sleman)
+   - Seksi Data Statistik (pembinaan & pengembangan data statistik sektoral kabupaten)
+6. Kelompok Jabatan Fungsional
+
+================================================================================
+BAGIAN 3: LAYANAN PUBLIK & PPID DISKOMINFO SLEMAN
+================================================================================
+
+--- 3.1 Daftar Layanan Digital Diskominfo Sleman ---
+1. e-PPID Sleman (https://ppid.slemankab.go.id/): Layanan keterbukaan informasi publik tempat masyarakat mengajukan permohonan informasi publik dan pengajuan keberatan secara daring.
+   - Formulir Permohonan Informasi Publik (PDF): https://kominfo.slemankab.go.id/wp-content/uploads/2024/09/Formulir-Permohonan-Informasi-Publik.pdf
+   - Formulir Pengajuan Keberatan Permohonan Informasi (PDF): https://kominfo.slemankab.go.id/wp-content/uploads/2024/09/Formulir-Keberatan-Atas-Permohonan-Informasi.pdf
+2. Lapor Sleman (https://lapor.slemankab.go.id / https://kena.li/pemkabsleman): Sistem pengelolaan pengaduan dan aspirasi masyarakat Kabupaten Sleman.
+3. Satu Data Sleman (http://data.slemankab.go.id/): Portal data statistik sektoral dan keterbukaan data Pemerintah Kabupaten Sleman.
+4. Sleman TV: Kanal YouTube resmi Pemerintah Kabupaten Sleman untuk liputan dan informasi audio visual.
+5. Media Center (http://mediacenter.slemankab.go.id/): Kanal berita dan diseminasi informasi publik Pemkab Sleman.
+6. Sleman Digital (https://kominfo.slemankab.go.id/sleman-digital-2/) & Sinta Jawara (https://sites.google.com/view/sintajawara): Portal layanan digital dan inovasi masyarakat Sleman.
+7. Layanan Magang / PKL Diskominfo Sleman: Informasi penerimaan peserta magang di lingkungan Diskominfo (info resmi di https://www.instagram.com/p/DA0NGDiyFfz/?img_index=1).
+
+--- 3.2 Standar Operasional Prosedur (SOP) Diskominfo Sleman ---
+- Bidang Informasi & Komunikasi Publik: SOP Lapor Sleman (Admin Utama), Pelayanan Permohonan Informasi Publik, Pengajuan Keberatan Informasi Publik, Pengujian Konsekuensi, Daftar Informasi Publik, Live Streaming Sleman TV, Pelindungan Data Pribadi dalam Publikasi Website/Medsos, serta Data Tunggal Sosial & Ekonomi Nasional (DTSEN).
+- Bidang Infrastruktur TI & Pengendalian Telekomunikasi: SOP Perawatan Jaringan Internet/Intranet, Rekomendasi Cellplan Telekomunikasi, Pencadangan & Pemulihan Pusat Data, Pengendalian Akses (Manajemen Keamanan Informasi), Layanan Informasi CCTV Publik, serta Penanganan Spam Email.
+- Bidang Layanan e-Government & Persandian: SOP Pembuatan Subdomain Instansi, Pengembangan & Integrasi Aplikasi, Layanan Pengamanan Berita Berklasifikasi, serta Pengajuan, Pendaftaran Akun, Penerbitan, Pembaruan, dan Pencabutan Tanda Tangan Elektronik (TTE).
+
+================================================================================
+BAGIAN 4: KONTAK RESMI & JAM PELAYANAN DISKOMINFO SLEMAN
+================================================================================
+Alamat: Komplek Kantor Bupati Sleman, Jalan Parasamya, Beran, Tridadi, Sleman, Daerah Istimewa Yogyakarta 55511
+Telepon: (0274) 868405 Ext. 7123 | Fax: (0274) 868945
+Email Resmi: kominfo@slemankab.go.id
+Website: https://kominfo.slemankab.go.id/
+Instagram & Twitter/X: @kominfo_sleman | Facebook: diskominfo.sleman
+Jam Buka Pelayanan Diskominfo Sleman:
+- Senin – Kamis: 07.30 – 15.30 WIB
+- Jumat: 07.30 – 14.30 WIB
+- Sabtu, Minggu & Hari Libur Nasional: Tutup
