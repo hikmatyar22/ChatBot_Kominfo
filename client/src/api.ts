@@ -81,3 +81,83 @@ export function validatePasswordClient(rawPassword: string, email = ''): string 
   }
   return null;
 }
+
+const JUNK_EMAIL_LOCALS = new Set([
+  'test',
+  'testing',
+  'dummy',
+  'asdf',
+  'asdfgh',
+  'qwerty',
+  'abcdef',
+  'contoh',
+  'coba',
+  'cobacoba',
+  'asal',
+  'asalasalan',
+  'admin123',
+  'user123',
+]);
+
+const BLOCKED_EMAIL_DOMAINS = new Set([
+  'sleman.go.id',
+  'gmal.com',
+  'gamil.com',
+  'gmial.com',
+  'gnail.com',
+  'gmail.co',
+  'yahooo.com',
+  'yaho.com',
+  'outlok.com',
+  'mailinator.com',
+  'tempmail.com',
+  '10minutemail.com',
+  'guerrillamail.com',
+  'yopmail.com',
+  'example.com',
+  'example.org',
+  'test.com',
+  'localhost',
+]);
+
+export function validateAdminEmailClient(rawEmail: string): string | null {
+  const email = rawEmail.trim().toLowerCase();
+  const parts = email.split('@');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return 'Format email admin tidak valid.';
+  }
+  const [local, domain] = parts;
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) || domain.includes('..') || domain.startsWith('-')) {
+    return `Format domain email "@${domain}" tidak valid.`;
+  }
+  if (BLOCKED_EMAIL_DOMAINS.has(domain)) {
+    return `Domain "@${domain}" tidak valid atau tidak diizinkan (gunakan penyedia email aktif seperti @gmail.com).`;
+  }
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    if (local.length < 6 || local.length > 30) {
+      return 'Username @gmail.com harus 6 sampai 30 karakter.';
+    }
+    if (!/^[a-z0-9.]+$/.test(local)) {
+      return 'Username @gmail.com hanya boleh huruf kecil, angka, dan titik (.).';
+    }
+    if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) {
+      return 'Username @gmail.com tidak boleh diawali/diakhiri titik atau memiliki titik ganda.';
+    }
+    const norm = local.replace(/\./g, '');
+    if (!/[a-z]/.test(norm) || /^([a-z0-9])\1+$/.test(norm) || JUNK_EMAIL_LOCALS.has(norm)) {
+      return 'Gunakan alamat Gmail yang asli dan valid, bukan email asal-asalan.';
+    }
+  } else {
+    if (local.length < 3 || local.length > 64) {
+      return 'Username email minimal 3 karakter sebelum tanda @.';
+    }
+    if (!/^[a-z0-9._-]+$/.test(local) || /^[._-]|[._-]$/.test(local) || /[._-]{2,}/.test(local)) {
+      return 'Format username email tidak valid.';
+    }
+    const norm = local.replace(/[._-]/g, '');
+    if (!/[a-z]/.test(norm) || /^([a-z0-9])\1+$/.test(norm) || JUNK_EMAIL_LOCALS.has(norm)) {
+      return 'Gunakan alamat email yang valid dan asli, bukan email dummy/asal-asalan.';
+    }
+  }
+  return null;
+}

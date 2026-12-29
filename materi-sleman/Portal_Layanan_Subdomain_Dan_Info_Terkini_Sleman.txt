@@ -1,0 +1,71 @@
+PORTAL LAYANAN SUBDOMAIN (PPID, SINOM, SATU DATA, JDIH), PETA WILAYAH, DAN INFORMASI TERKINI PEMKAB SLEMAN
+
+========================================================================
+I. EMPAT PORTAL LAYANAN TERPISAH KABUPATEN SLEMAN
+========================================================================
+Pemerintah Kabupaten Sleman mengoperasikan empat portal layanan daring utama di subdomain terpisah: e-PPID (`https://ppid.slemankab.go.id/`) untuk permohonan informasi publik, SINOM (`https://perizinan.slemankab.go.id/`) untuk perizinan online DPMPTSP, Satu Data Sleman (`https://data.slemankab.go.id/`) bersama Geoportal untuk katalog data statistik daerah, dan JDIH (`https://jdih.slemankab.go.id/`) bersama BAHU TEMAN untuk dokumentasi peraturan daerah dan bantuan hukum.
+
+A. Portal e-PPID Kabupaten Sleman (`https://ppid.slemankab.go.id/`)
+- Menu Layanan: Beranda, Profil, Kontak Kami (`/index.php/public/contact`), Regulasi (`/index.php/public/regulasi`), Informasi Publik (`/index.php/public/dip`), Permohonan Informasi (`/`), Statistik (`/index.php/public/statistik`), dan Cek Progress Permohonan (`/index.php/public/cek_progress`).
+- Cara Pengajuan Online:
+  - Mengisi formulir Permohonan Informasi: Nama Pemohon*, Alamat Lengkap*, No. HP*, Pekerjaan*, Kategori Pemohon* (Perorangan, Kelompok, LSM/NGO, Instansi Pemerintahan, Lembaga Pendidikan, Lainnya), Email*, Informasi yang Dibutuhkan*, Tujuan Penggunaan*, Dinas/OPD Tujuan* (seluruh OPD, RSUD, Kapanewon, Setda, Setwan DPRD, Inspektorat, Bappeda, BKAD, BKPP, Kesbangpol, BPBD, atau ALL), Cara Memperoleh Informasi*, Cara Mendapatkan Salinan*, upload KTP/Surat Dinas/Akta Pendirian (PDF/JPEG/JPG), centang Pernyataan penggunaan data, dan CAPTCHA (NIK bersifat opsional).
+- Kontak & Jam Layanan Desk PPID Diskominfo Sleman: Komplek Kantor Bupati Sleman, Jl. Parasamya, Beran, Tridadi, Sleman | Telp/Fax: (0274) 868 405 | Email: `ppid@slemankab.go.id` | WhatsApp PPID: `0857 5963 1986` | Website: `https://ppid.slemankab.go.id/` & `www.kip.slemankab.go.id` | Jam Layanan: Senin-Kamis `08.00-15.30` WIB, Jumat `08.00-14.30` WIB (istirahat `12.00-13.00` WIB).
+
+B. Portal Perizinan Online Sleman / SINOM (`https://perizinan.slemankab.go.id/`)
+- Pengelola: Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu (DPMPTSP) Kabupaten Sleman.
+- Menu Utama SINOM: Video Petunjuk (`/video`), FAQ (`/question`), Download Formulir (`/text`), Contoh Berkas (`/examplelink`), Registrasi (`/regis`), Lacak Berkas (`/masuk`).
+- Kontak WhatsApp Resmi DPMPTSP / SINOM:
+  - Informasi Dispensasi PBG: `+62 851-8787-2424`
+  - Informasi Izin: `+62 896-9288-6200`
+  - Layanan Aduan Perizinan: `+62 813-2610-9494`
+  - WA Technical Support (bantuan aktivasi akun SINOM): `089652951982`
+- Tata Cara Daftar & Cek Status SINOM:
+  1. Registrasi akun memakai email aktif. Jika email aktivasi belum masuk, cek folder SPAM EMAIL atau hubungi WA Technical Support `089652951982` dengan mencantumkan nama akun dan email terdaftar.
+  2. Unduh daftar syarat tiap jenis izin pada menu Download Formulir (`/text`) dan gabungkan berkas menjadi file PDF sebelum upload.
+  3. Ajukan izin pada menu SINOM; petugas memverifikasi berkas secara berurutan. Kekurangan berkas atau Bukti Penerimaan Berkas Online dikirimkan ke email aktif.
+  4. Lacak progres pengajuan lewat menu Lacak Berkas (`/masuk`) setelah login akun.
+  5. Khusus Bangunan Gedung: IMB telah diganti dengan PBG dan pendaftarannya melalui SIMBG (`https://simbg.pu.go.id/`). Sebelum mengurus PBG, pemohon mengurus KKPR tata ruang terlebih dahulu di DPMPTSP (konsultasi WA `089692886200`).
+- Daftar Jenis Layanan Izin di SINOM:
+  - Kesehatan: Izin Praktik Dokter Umum, Dokter Gigi, Dokter Spesialis, Dokter Gigi Spesialis, Izin Klinik Pemerintah, Sertifikat Laik Sehat (SLS).
+  - Pendidikan & Penelitian: Izin Mendirikan SMP, SD, Pendidikan Non Formal (PAUD/SPS/KB/TPA/TK, Bimbel/LKP, PKBM), Perpanjangan Izin LKP/PKBM, Izin Kuliah Kerja Nyata (KKN), Surat Keterangan Penelitian (SKP), serta Formulir LKS.
+  - Penataan Ruang & PBG: Konfirmasi/Persetujuan KKPR Non Berusaha, Keterangan Ruang Kabupaten (KRK), PBG Dispensasi, PBG Dispensasi Rumah Ibadat.
+  - Ketenagakerjaan & Perdagangan: Izin Tanda Daftar Bursa Kerja Khusus (BKK), Surat Keterangan Swalayan, BAPL Minol Gol A (Penjual Langsung/Pengecer), BAPL Minol Gol BC (Penjual Langsung/Distributor).
+  - Lingkungan, Pertanian, Perhubungan & PUPKP: Pemasangan SR Air Limbah Domestik, Persetujuan Lingkungan, Izin Praktik Dokter Hewan (WNI/WNA), Paramedik (Keswan/Inseminasi/PKb/ATR), Veteriner Ambulatori, Izin Pengelolaan Parkir, Izin Usaha Angkutan, Izin Penutupan Drainase/Irigasi, Izin Pemanfaatan RUMIJA, Izin Reklame, serta layanan Pencabutan/Revisi Berkas, Izin, SK, atau SIP.
+
+C. Portal Satu Data Sleman (`https://data.slemankab.go.id/`) & Geoportal (`https://geoportal.slemankab.go.id/`)
+- Pengelola: Dinas Kominfo Kabupaten Sleman (Jl. Parasamya, Beran, Tridadi, Sleman | Telp: (0274) 868405 | Email: `kominfo@slemankab.go.id`).
+- Cakupan Statistik: Menyediakan 332 dataset statistik dari 30 institusi produsen data yang dikelompokkan dalam 21 kategori data (Infrastruktur & Tata Ruang, Kependudukan, Kesehatan, Koperasi, Keuangan Daerah, Kominfo, Pariwisata & Kebudayaan, Pemerintahan, Pendidikan, Kepemudaan & Olahraga, Penanaman Modal, Perpustakaan & Kearsipan, Perdagangan/Perindustrian/UMKM, Perencanaan Daerah, Statistik & Statistik Dasar, Pertanian/Pangan/Perikanan, Sosial, Tenaga Kerja, Transportasi, Lingkungan Hidup).
+- Geoportal Sleman: Menyajikan peta spasial termasuk Kawasan Rawan Bencana III (KRB III) Gunung Merapi, Jaringan Jalan Kabupaten, Batas Administrasi, Jumlah Penduduk, Penutup Lahan, Persebaran Titik Persampahan, Struktur Ruang Permukiman, dan Sebaran POI. Permohonan data lanjutan diarahkan ke `https://ppid.slemankab.go.id/`.
+
+D. Portal JDIH Kabupaten Sleman (`https://jdih.slemankab.go.id/`) & Bantuan Hukum
+- Pengelola: Bagian Hukum Sekretariat Daerah Kabupaten Sleman (Jl. Parasamya, Beran, Tridadi, Sleman | Telp: (0274) 868405 Pswt 7108, 7110, 7111 | Fax: (0274) 868945 | Email: `hukum@slemankab.go.id`).
+- Visi & Misi JDIH: Masyarakat memperoleh informasi hukum yang lengkap, akurat, mudah, dan cepat melalui pendokumentasian serta penyebarluasan informasi hukum secara sistematis.
+- Jenis Produk Hukum Tersedia: Peraturan Daerah (Perda), Peraturan Bupati (Perbup), Keputusan Bupati, Instruksi Bupati, Peraturan Kalurahan/Lurah/Desa, Surat Edaran, Kerja Sama, Putusan Pengadilan (PN, PA, PTUN), Naskah Pembentukan PUU, Buku/Artikel Hukum, Relaas Pengadilan, serta filter Status (Berlaku/Belum Berlaku/Tidak Berlaku) dan aplikasi mobile JDIH Sleman.
+- Layanan Bantuan Hukum Gratis bagi Masyarakat Miskin: Portal `BAHU TEMAN` (`https://bahuteman.slemankab.go.id/`).
+
+========================================================================
+II. INFORMASI PETA WILAYAH KABUPATEN SLEMAN
+========================================================================
+Berdasarkan peta wilayah grafis Kabupaten Sleman (`https://slemankab.go.id/profil-kabupaten-sleman/geografi/peta/`), wilayah Kabupaten Sleman berbatasan langsung dengan Kabupaten Magelang dan Kabupaten Klaten (Jawa Tengah), Kabupaten Kulon Progo, Kabupaten Bantul, Kabupaten Gunungkidul, serta Kota Yogyakarta di sisi tengah-selatan, mencakup sebaran 17 kapanewon yakni Tempel, Turi, Pakem (termasuk kawasan Kaliurang), Cangkringan, Sleman, Seyegan, Minggir, Moyudan, Godean, Mlati, Ngaglik, Ngemplak, Kalasan, Prambanan (kawasan Candi Prambanan & Ratu Boko), Berbah, Gamping, dan Depok.
+
+========================================================================
+III. BERITA, AGENDA KEGIATAN, DAN PENGUMUMAN TERKINI PEMKAB & DISKOMINFO SLEMAN
+========================================================================
+Snapshot informasi publik terbaru per akhir Desember 2026 dari portal `slemankab.go.id` dan `kominfo.slemankab.go.id`:
+
+A. Agenda & Pengumuman Pemkab Sleman:
+- Agenda Kegiatan:
+  - 05 Januari 2027: Perayaan Natal 2026 dan Tahun Baru 2027 PWRI Kab. Sleman di Rumah Dinas Bupati.
+  - 02 Januari 2027: Akhirussanah dan Prosesi Wisuda Sekolah Lansia Husnul Khotimah Bina Aswaja Angkatan I di Gedung IPHI, Sukoharjo, Ngaglik.
+  - 31 Desember 2026: Peresmian Gedung Baru Kapanewon Turi di Jl. Tempel-Turi Km 3 Balong, Donokerto, Turi.
+  - 28 Desember 2026: Natal Bersama tema "Terang di Tengah Kegelapan" di Sendangmulyo, Minggir.
+- Pengumuman Resmi (`/pengumuman/`):
+  - Seleksi Calon Pegawai PT BPR Bank Sleman (Perseroda) Tahun 2026 (15 Juni 2026).
+  - Ujian Penyesuaian Kenaikan Pangkat (UPKP) Tahun 2026 (24 April 2026).
+  - Hasil Akhir Seleksi Terbuka JPT Pratama Kepala Dinas PUPKP, Kepala Dinas Pertaru, dan Kepala Dinas Sosial Kab. Sleman Tahun 2026 (9 Maret 2026; seleksi administrasi 12 Februari 2026).
+  - Pengumuman Calon Dewan Pengawas Perumda Air Minum Tirta Sembada (Februari 2026).
+
+B. Sorotan Berita & Agenda Terkini (Desember 2026):
+- Pemkab Sleman (28-29 Desember 2026): Peluncuran paket wisata desa Susur Selokan Mataram di Grogol, penanaman pohon filosofi di lereng Merapi, penguatan sekolah anti-perundungan & perlindungan anak, metode pertanian modern PM-AAS dan penguatan bawang putih lokal, serta pemantauan keamanan perayaan Natal oleh Bupati Sleman dan Forkopimda.
+- Diskominfo Sleman (November-Desember 2026): Kesiapan lintas sektor Nataru 2026/2027 bersama Polresta Sleman (11 Des 2026); KIM DSN Sardonoharjo Juara 1 film pendek "Wayang Terbang" (10 Des 2026); Apresiasi KIM dan OPD berprestasi dengan kenaikan nilai statistik sektoral Sleman menjadi 2,43 (9 Des 2026); Monev Triwulan IV penguatan respons aduan & deteksi dini isu krisis (3 Des 2026); Sinergi tata ruang & investasi (12 Nov 2026); Mitigasi bencana peralihan musim (6 Nov 2026).
+- Agenda Harian Diskominfo (29 Desember 2026): Forum Konsultasi Publik Peninjauan Ulang Standar Pelayanan Dinas Kesehatan di MPP Sleman Lt. 4 (08.00 WIB), Rakordal Desember 2026 di Ruang Rapat Sembada Setda (08.30 WIB), dan Rapat Koordinasi Penyusunan DPA Tahun 2027 di BKAD Kab. Sleman (09.00 WIB).

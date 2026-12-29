@@ -1,0 +1,175 @@
+DETAIL STANDAR PELAYANAN 2026, ALUR PPID, SOP, PEJABAT, DAN SLEMAN DIGITAL DISKOMINFO SLEMAN
+
+========================================================================
+I. RINGKASAN STANDAR PELAYANAN 2026 DAN BIAYA LAYANAN DISKOMINFO SLEMAN
+========================================================================
+Empat Standar Pelayanan (SP) resmi Diskominfo Sleman tahun 2026 adalah: (1) Pembuatan Subdomain Instansi (maksimal 1 hari kerja, GRATIS), (2) Pengelolaan Pengaduan "Lapor Sleman" (5 hingga 60 hari kerja sesuai kompleksitas, GRATIS), (3) Permohonan Rekomendasi Cellplan Menara Telekomunikasi (maksimal 30 hari kerja, GRATIS), dan (4) Informasi CCTV Publik (10 hari kerja + perpanjangan 7 hari kerja, GRATIS untuk informasi standar). Semua layanan ditetapkan dalam Maklumat Pelayanan 15 Juni 2026 oleh Kepala Dinas Kominfo Budi Santosa, S.T., M.Eng., M.Eng.
+
+Maklumat Pelayanan Diskominfo Kabupaten Sleman (15 Juni 2026):
+Aparatur Sipil Negara Dinas Komunikasi dan Informatika Kabupaten Sleman menyatakan sanggup menyelenggarakan pelayanan sesuai Standar Pelayanan yang telah ditetapkan serta siap memberikan pelayanan yang cepat, mudah, transparan, profesional, akuntabel, dan bebas dari pungutan liar. Apabila tidak menepati janji pelayanan tersebut, Diskominfo siap menerima kritik, saran, dan pengaduan untuk perbaikan berkelanjutan.
+
+A. Standar Pelayanan Pembuatan Subdomain Instansi (SP-Subdomain-2026 & SOP 0901/SOP-E-GOV.KSLM.09/2026)
+- Dasar Hukum: UU No. 25 Tahun 2009, PP No. 71 Tahun 2019, Permenkominfo No. 5 Tahun 2015, Perbup Sleman No. 3 Tahun 2016, Perbup Sleman No. 6 Tahun 2024 (serta SOP 0901/SOP-E-GOV.KSLM.09/2026 merujuk PP 82/2012, Permenkominfo 23/2013 & 8/2019, Permenkomdigi 5/2025, Perbup 17/2017).
+- Persyaratan:
+  1. Surat permohonan pembuatan subdomain yang ditandatangani Kepala Perangkat Daerah atau pejabat berwenang.
+  2. Nama subdomain yang diusulkan (format misalnya `namaopd.slemankab.go.id`).
+  3. Penunjukan Administrator Website Perangkat Daerah.
+  4. Alamat publikasi server/hosting (apabila menggunakan server sendiri).
+  5. Data teknis konfigurasi DNS (apabila menggunakan server/hosting sendiri).
+  6. Surat Pernyataan pengelolaan dan keamanan website (penunjukan admin, menjaga keamanan akun dan konten, bertanggung jawab atas isi website, mengikuti standar keamanan Pemkab Sleman).
+- Prosedur/Mekanisme (9 Tahap):
+  1. Perangkat Daerah mengajukan surat permohonan kepada Kepala Dinas Kominfo.
+  2. Petugas melakukan verifikasi administrasi dan kelengkapan persyaratan.
+  3. Jika belum lengkap, permohonan dikembalikan untuk dilengkapi.
+  4. Jika lengkap, Bidang Layanan e-Government memverifikasi teknis nama subdomain dan konfigurasi DNS (dilanjutkan pengecekan storage server & uji keamanan).
+  5. Administrator Domain membuat subdomain pada server DNS Pemkab Sleman.
+  6. Dilakukan pengujian (testing) resolusi DNS dan akses subdomain.
+  7. Kepala Bidang e-Government menyetujui hasil testing dan draft penyerahan username serta password.
+  8. Username, password, dan informasi teknis disampaikan kepada administrator Perangkat Daerah (wajib mengganti password awal; akun tidak boleh dipindahtangankan).
+  9. Permohonan dinyatakan selesai.
+- Waktu Penyelesaian: Paling lama 1 (satu) hari kerja sejak dokumen dinyatakan lengkap dan hasil verifikasi teknis memenuhi persyaratan.
+- Biaya/Tarif: Tidak dipungut biaya (gratis).
+- Produk Pelayanan: Subdomain aktif, informasi konfigurasi DNS (jika diperlukan), akun Administrator Website, Berita Acara Serah Terima Akun.
+- Catatan Keamanan (SOP): Diskominfo berhak menonaktifkan (suspend) subdomain secara sepihak jika digunakan melanggar hukum, memiliki celah keamanan kritis yang tidak diperbaiki, atau unit kerja sudah tidak aktif.
+- Pengaduan & Helpdesk: Telepon (0274) 868405 Ext. 7122, Email kominfo@slemankab.go.id, Website Pemkab Sleman, SP4N-LAPOR!, atau datang ke Diskominfo (Senin-Kamis 07.30-15.30 WIB, Jumat 07.30-14.30 WIB).
+
+B. Standar Pelayanan Pengelolaan Pengaduan Masyarakat "Lapor Sleman" (Standar-Pelayanan-Lapor-2026)
+- Dasar Hukum: UU 25/2009, UU 23/2014, Perpres 76/2013, Perpres 95/2018, Permendagri 8/2023, PP 71/2019, Permenkominfo 5/2015, Perbup Sleman 3/2016, Keputusan Bupati Sleman 5/Kep.KDH/A/2022.
+- Persyaratan: Pelapor menyampaikan identitas (nama, alamat email dan/atau nomor telepon yang dapat dihubungi) serta materi pengaduan secara jelas disertai lokasi kejadian, waktu kejadian, uraian permasalahan, dan lampiran foto/video/dokumen pendukung bila tersedia. Identitas pelapor dijaga kerahasiaannya.
+- Prosedur/Mekanisme (10 Tahap):
+  1. Pelapor menyampaikan pengaduan melalui kanal resmi.
+  2. Pengelola Pengaduan memverifikasi administrasi dan substansi.
+  3. Pengaduan yang tidak memenuhi syarat diminta untuk dilengkapi.
+  4. Pengaduan yang memenuhi syarat diregistrasi dalam sistem.
+  5. Pengaduan didisposisikan kepada Perangkat Daerah yang berwenang.
+  6. Perangkat Daerah melakukan verifikasi lapangan bila diperlukan.
+  7. Perangkat Daerah memberikan tindak lanjut dan jawaban.
+  8. Pengelola Pengaduan memantau penyelesaian.
+  9. Jawaban disampaikan kepada pelapor.
+  10. Pengaduan dinyatakan selesai dan ditutup dalam sistem.
+- Jangka Waktu Penyelesaian:
+  - Permintaan informasi sederhana: paling lama 5 hari kerja.
+  - Pengaduan yang memerlukan koordinasi lintas perangkat daerah: paling lama 14 hari kerja.
+  - Pengaduan yang memerlukan pengawasan, investigasi, atau penyelesaian khusus: paling lama 60 hari kerja (atau mengikuti peraturan perundang-undangan dengan penyampaian perkembangan penanganan).
+- Biaya/Tarif: Tidak dipungut biaya (gratis).
+- Produk Pelayanan: Nomor registrasi pengaduan, informasi status penanganan, tanggapan resmi Perangkat Daerah, dan informasi hasil tindak lanjut penyelesaian.
+- 15 Kanal Pengaduan Lapor Sleman:
+  1. Website LAPOR Sleman (`https://lapor.slemankab.go.id/`)
+  2. Website SP4N-LAPOR! (`https://lapor.go.id/`)
+  3. SMS SP4N-LAPOR! (`1708`)
+  4. Aplikasi SP4N-LAPOR! (App Store)
+  5. Sleman Digital Services (Play Store & App Store)
+  6. WhatsApp Lapor Sleman (`0811 259 5000`)
+  7. Website Pemkab Sleman (`https://slemankab.go.id/`)
+  8. Email resmi (`lapor@slemankab.go.id`)
+  9. Telepon `(0274) 868405 Ext. 7900`
+  10. Instagram (`@kabarsleman`)
+  11. Facebook (`Pemkab Sleman`)
+  12. X (`@kabarsleman`)
+  13. Datang langsung ke Diskominfo Sleman
+  14. Whistle Blowing System (`inspektorat.slemankab.go.id`)
+  15. E-Lapor DIY (`lapor.jogjaprov.go.id`)
+
+C. Standar Pelayanan Permohonan Rekomendasi Cellplan / Menara Telekomunikasi (SP-Cell-Plan-2026)
+Layanan Rekomendasi Cellplan menara telekomunikasi diselesaikan paling lama 30 hari kerja sejak berkas lengkap dan tidak dipungut biaya (gratis), dengan syarat surat permohonan, data lokasi/koordinat menara, KKOP, surat pernyataan bermeterai, KTP, Akta Perusahaan, NIB, NPWP, serta Surat Kuasa bila dikuasakan.
+- Dasar Hukum: UU 25/2009, UU 23/2014, UU 6/2023 (Cipta Kerja), Perda Sleman 6/2018 (Pengendalian Menara Telekomunikasi), Perbup Sleman 28/2020, Perbup Sleman 6/2024.
+- Persyaratan Permohonan Tertulis (10 poin):
+  1. Surat Permohonan Rekomendasi Cell Plan yang ditandatangani pimpinan perusahaan atau kuasanya.
+  2. Data lokasi menara: alamat, koordinat geografis, nama site, tinggi menara, dan tipe konstruksi menara.
+  3. Persetujuan Kawasan Keselamatan Operasi Penerbangan (KKOP) yang masih berlaku bila dipersyaratkan.
+  4. Surat Pernyataan bermeterai sanggup membangun sesuai ketentuan, menyediakan menara bersama (co-location), memasang sistem penangkal petir & grounding, menjaga keselamatan lingkungan, memenuhi retribusi bila diatur, dan bertanggung jawab atas dampak pembangunan menara.
+  5. Fotokopi KTP Penanggung Jawab.
+  6. Akta Pendirian dan Perubahan Terakhir Perusahaan.
+  7. Nomor Induk Berusaha (NIB).
+  8. NPWP Badan Usaha.
+  9. Surat Kuasa bermeterai apabila dikuasakan.
+  10. Fotokopi identitas penerima kuasa.
+- Prosedur/Mekanisme (12 Tahap): Penyampaian permohonan -> Pemeriksaan administrasi (jika kurang dikembalikan) -> Registrasi -> Penerbitan Surat Perintah Tugas Tim Teknis -> Penjadwalan & pelaksanaan survei lokasi -> Penyusunan Berita Acara Pemeriksaan Lapangan -> Evaluasi kesesuaian Cell Plan, RTRW/RDTR, KKOP, keselamatan konstruksi, & estetika -> Telaah teknis Kepala Bidang -> Penerbitan Surat Rekomendasi atau Penolakan oleh Kepala Dinas -> Penyampaian surat ke pemohon.
+- Jangka Waktu Penyelesaian: Paling lama 30 (tiga puluh) hari kerja sejak dokumen permohonan dinyatakan lengkap (tidak termasuk waktu pemohon melengkapi dokumen).
+- Biaya/Tarif: Tidak dipungut biaya (gratis).
+- Produk Pelayanan: Surat Rekomendasi Cell Plan, Surat Penolakan Permohonan, Surat Permintaan Perbaikan/Pelengkapan Dokumen, Berita Acara Hasil Pemeriksaan Lapangan.
+- Pengaduan & Helpdesk: Telepon (0274) 868405 Ext. 7122, Email kominfo@slemankab.go.id.
+
+D. Standar Pelayanan Informasi Closed-Circuit Television (CCTV) Publik (SP-CCTV-Publik-2026)
+- Dasar Hukum: UU 14/2008 (KIP), UU 27/2022 (PDP), PP 61/2010, Permendagri 3/2017, PerKI 1/2021, Perbup Sleman 22/2013 & 22.4/2022.
+- Persyaratan:
+  1. Mengisi Formulir Permohonan Informasi Publik secara langsung atau melalui e-PPID (`https://ppid.slemankab.go.id/`).
+  2. Melampirkan fotokopi KTP/identitas resmi lainnya; Surat Kuasa bila diwakilkan; Surat Tugas bagi Instansi Pemerintah/Aparat Penegak Hukum; dan dokumen pendukung tujuan penggunaan informasi.
+  3. Menunjukkan identitas asli apabila diminta petugas.
+- Ketentuan Akses Informasi CCTV (Penting):
+  - Masyarakat Umum: hanya dapat memperoleh informasi lokasi CCTV, arah pandang kamera, dan titik pemasangan CCTV. Masyarakat umum TIDAK diperkenankan mengakses, memotret layar monitor, merekam layar monitor, mengunduh, memperbanyak, maupun menyebarluaskan rekaman CCTV.
+  - Korban atau Kuasa Hukum: jika rekaman berkaitan langsung dengan kepentingan hukum pemohon, akses dapat diberikan setelah verifikasi identitas, verifikasi kepentingan hukum, uji konsekuensi (bila diperlukan), dan persetujuan PPID.
+  - Aparat Penegak Hukum: dapat memperoleh salinan rekaman CCTV dengan melampirkan Surat Permintaan Resmi, Surat Perintah Penyelidikan/Penyidikan, atau dasar hukum sesuai peraturan perundang-undangan melalui media elektronik resmi Pemkab Sleman.
+- Perlindungan Data Pribadi & Surat Pernyataan: Rekaman CCTV diperlakukan sebagai informasi mengandung data pribadi (dilakukan masking/blur bila perlu, dicatat pada log layanan, dan pemohon wajib menandatangani Surat Pernyataan penggunaan informasi sesuai tujuan).
+- Waktu Pelayanan: Paling lambat 10 (sepuluh) hari kerja sejak permohonan diterima lengkap, dapat diperpanjang paling lama 7 (tujuh) hari kerja.
+- Biaya/Tarif: Tidak dipungut biaya (apabila pemohon meminta salinan fisik atau media penyimpanan tertentu, biaya penggandaan ditanggung pemohon sesuai ketentuan).
+- Pengaduan Layanan CCTV/PPID: Telp/Fax (0274) 868 405, Email ppid@slemankab.go.id, Website https://ppid.slemankab.go.id/, Meja Pelayanan PPID, SP4N-LAPOR!, Kotak Pengaduan.
+
+========================================================================
+II. ALUR LAYANAN PPID 2026, FORMULIR, DAN HAK PEMOHON INFORMASI PUBLIK
+========================================================================
+Berdasarkan Alur PPID 2026 dan Formulir Resmi PPID Kabupaten Sleman, pemohon informasi berhak menerima tanda bukti pendaftaran serta pemberitahuan tertulis dalam 10 hari kerja (dapat diperpanjang maksimal 7 hari kerja), serta berhak mengajukan keberatan ke Atasan PPID dalam 30 hari kerja dan ke Komisi Informasi dalam 14 hari kerja.
+
+Rincian Alur Permohonan Informasi Publik (Alur PPID 2026):
+1. Pengajuan Permohonan: Melalui Surat, Datang Langsung, Email (`ppid@slemankab.go.id`), e-PPID (`https://ppid.slemankab.go.id/`), atau WhatsApp PPID (`0857 5963 1986`) pada Desk Layanan Informasi PPID Diskominfo Sleman (Senin-Kamis 08.00-15.30 WIB, Jumat 08.00-14.30 WIB, istirahat 12.00-13.00 WIB).
+2. Persyaratan Wajib pada Formulir Permohonan Informasi:
+   - Mengisi data: Nama, Alamat, Nomor Telepon, Email, Informasi yang Dibutuhkan, Tujuan Penggunaan Informasi, Cara Memperoleh Informasi (melihat/membaca/mendengarkan/mencatat atau salinan hardcopy/softcopy), dan Cara Mendapatkan Salinan (mengambil langsung, kurir, pos, faksimili, atau email).
+   - Melampirkan identitas: Fotokopi KTP/SIM untuk perorangan, atau Surat Dinas/Akta Pengesahan Pendirian/SK terdaftar Kemendagri bagi LSM/Swasta/Organisasi.
+3. Jangka Waktu & Biaya:
+   - Tanggapan tertulis diberikan dalam 10 hari kerja + perpanjangan waktu maksimal 7 hari kerja.
+   - Biaya penggandaan dan pengiriman salinan informasi publik dibebankan kepada pemohon sesuai Peraturan Bupati Sleman Nomor 3 Tahun 2026 tentang Pedoman Pengelolaan dan Pelayanan Informasi Publik (sebelumnya Perbup Nomor 9 Tahun 2017).
+4. Hak Mengajukan Keberatan (`Formulir-Keberatan-Atas-Permohonan-Informasi.pdf`):
+   - Pemohon berhak mengajukan keberatan tertulis ke Atasan PPID paling lambat 30 hari kerja apabila: (a) permohonan ditolak, (b) informasi berkala tidak disediakan, (c) permintaan tidak ditanggapi, (d) permintaan ditanggapi tidak sebagaimana diminta, (e) permintaan tidak dipenuhi, (f) biaya yang dikenakan tidak wajar, atau (g) informasi disampaikan melebihi jangka waktu yang ditentukan.
+   - Atasan PPID wajib memberi tanggapan tertulis paling lambat 30 hari kerja sejak keberatan dicatat dalam register.
+   - Jika tidak puas atau tidak ditanggapi Atasan PPID, pemohon dapat mengajukan sengketa ke Komisi Informasi dalam waktu 14 hari kerja.
+
+========================================================================
+III. PEJABAT STRUKTURAL (OKTOBER 2026), PERBUP 6/2024, DAN 14 SOP PUBLIK
+========================================================================
+Berdasarkan Dokumen Pejabat Struktural Diskominfo Sleman per Oktober 2026 serta Peraturan Bupati Sleman Nomor 6 Tahun 2024 (BAB XVII Pasal 183-185), struktur pimpinan Diskominfo terdiri atas 8 pejabat struktural yang mengelola Sekretariat dan 3 Bidang serta Seksi Persandian dan Seksi Data Statistik.
+
+A. Daftar Pejabat Struktural Diskominfo Sleman (Oktober 2026):
+1. Kepala Dinas: Budi Santosa, S.T., M.Eng., M.Eng (Pembina Tingkat I, IV/b)
+2. Sekretaris Dinas: Aisyah Inayati Suryani, S.E., M.Si (Pembina Tingkat I, IV/b)
+3. Kabid Infrastruktur TI dan Pengendalian Telekomunikasi: Aris Bintoro, S.T., M.Eng (Pembina, IV/a)
+4. Kabid Layanan e-Government dan Persandian: Dedy Dwi Cahyono, S.Kom (Penata Tingkat I, III/d)
+5. Kabid Informasi dan Komunikasi Publik: Emmy Wulan Arumdari, S.Sos., M.A., M.S.E. (Pembina, IV/a)
+6. Kasubbag Umum dan Kepegawaian (Sekretariat): Yusak Hendrawan, S.E., M.M. (Penata Tingkat I, III/d)
+7. Kasubbag Keuangan, Perencanaan dan Evaluasi (Sekretariat): Arini Wulandari, S.E., Ak (Penata Tingkat I, III/d)
+8. Kepala Seksi Persandian (Bidang e-Gov & Persandian): Nurhidayat, S.Kom (Penata, III/c)
+
+B. Ringkasan Legal Peraturan Bupati Sleman Nomor 6 Tahun 2024:
+- Ditetapkan dan diundangkan pada 2 Januari 2024 oleh Bupati Sleman Kustini Sri Purnomo dan Sekda Harda Kiswaya (Berita Daerah Kab. Sleman Tahun 2024 Nomor 6); mencabut Perbup Sleman Nomor 55.18 Tahun 2021 tentang Diskominfo.
+- BAB XVII Pasal 183-185 mengatur kedudukan Diskominfo di bawah dan bertanggung jawab kepada Bupati melalui Sekda, susunan organisasi (Kepala Dinas, Sekretariat dengan 2 Subbagian, 3 Bidang beserta Seksi Persandian dan Seksi Data Statistik, serta UPTD bila dibentuk), dan tugas membantu Bupati di bidang komunikasi dan informatika, persandian, serta statistik.
+
+C. 14 Tautan Dokumen SOP Pelayanan Publik Resmi & Ringkasan SOP DTSEN:
+- SOP Permohonan Data Tunggal Sosial dan Ekonomi Nasional / DTSEN (`0802/SOP-DT.KLSM.08/2026`, efektif 21 Agustus 2026): berlandaskan UU 16/1997, UU 27/2022, Perpres 39/2019 (Satu Data Indonesia), Inpres 4/2025 (DTSEN), Permen PPN/Kepala Bappenas 7/2025, Perbup 20.6/2020; mewajibkan verifikasi berlapis atas surat permohonan, Kerangka Acuan Kerja (KAK), penetapan kelembagaan pengelola DTSEN, serta pencatatan Berita Acara Serah Terima (BAST) agar permohonan ke Bappenas tidak ditolak.
+- Daftar Tautan PDF 14 SOP Pelayanan Publik Diskominfo:
+  1. SOP Pelayanan Permohonan Informasi Publik: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/06/SOP-Pelayanan-Permohonan-Informasi-Publik.pdf`
+  2. SOP Pengajuan Keberatan Informasi Publik: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/06/SOP-Pengajuan-Keberatan-Informasi-Publik.pdf`
+  3. SOP Pengujian Konsekuensi: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/06/SOP-Pengujian-Konsekuensi.pdf`
+  4. SOP Penetapan, Pemutakhiran, dan Pengumuman DIP: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/06/SOP-Penetapan-Pemutakhiran-dan-Pengumuman-Daftar-Informasi-Pubik.pdf`
+  5. SOP Pendokumentasian Informasi Publik: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/06/SOP-Pendokumentasian-Informasi-Publik.pdf`
+  6. SOP Pengumuman Informasi Wajib Serta-Merta: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/08/2026-SOP-Pengumuman-Serta-Merta.pdf`
+  7. SOP Pengaduan "Lapor Sleman" (Admin Pelaksana): `https://kominfo.slemankab.go.id/wp-content/uploads/2025/08/SOP-Pelayanan-Pengaduan-Dinas-Kominfo.pdf`
+  8. SOP Pelindungan Data Pribadi Publikasi Website Medsos: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/08/2026-SOP-Pelindungan-Data-Pribadi-dalam-Publikasi-Website-Medsos.pdf`
+  9. SOP Pengelolaan Pengaduan "Lapor Sleman" (Admin Utama): `https://kominfo.slemankab.go.id/wp-content/uploads/2026/09/SOP-PENGELOLAAN-PENGADUAN-PELAYANAN-PUBLIK-KABUPATEN-SLEMAN.pdf`
+  10. SOP Permohonan Rekomendasi Cellplan: `https://kominfo.slemankab.go.id/wp-content/uploads/2017/08/SOP-Permohonan-Rekomendasi-Cellplan.pdf`
+  11. SOP Pembuatan Subdomain Instansi (2026): `https://kominfo.slemankab.go.id/wp-content/uploads/2026/06/SOP-Pembuatan-Subdomain-Instansi-2026.pdf`
+  12. SOP Pelayanan Informasi CCTV Publik: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/06/SOP-PELAYANAN-INFORMASI-CLOSED-CIRCUIT-TELEVISION-CCTV-PUBLIK.pdf`
+  13. SOP Pelayanan dan Pemanfaatan DTSEN: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/09/SOP-PELAYANAN-DAN-PEMANFAATAN-DATA-TUNGGAL-SOSIAL-DAN-EKONOMI-NASIONAL-DTSEN.pdf`
+  14. SOP Permohonan Data DTSEN: `https://kominfo.slemankab.go.id/wp-content/uploads/2026/09/SOP-PERMOHONAN-DATA-TUNGGAL-SOSIAL-DAN-EKONOMI-NASIONAL-DTSEN.pdf`
+
+========================================================================
+IV. PROGRAM SLEMAN DIGITAL (DIGITALISASI LAYANAN PUBLIK KAB. SLEMAN)
+========================================================================
+"SLEMAN DIGITAL — Layanan dalam Genggaman" adalah platform/aplikasi digital terintegrasi milik Pemerintah Kabupaten Sleman (tersedia di Google Play dan App Store) untuk menyatukan berbagai layanan publik OPD ke dalam satu portal agar mengurangi fragmentasi data dan memudahkan akses warga.
+
+- Filosofi Logo Sleman Digital: Aksen digital melambangkan layanan publik Sleman yang terdigitalisasi; huruf S dan D yang saling berdekatan melambangkan keterpaduan sistem/aplikasi; warna logo mengambil palet resmi Lambang Daerah Sleman (#08599B Biru Tua, #00AFEC Biru Muda, #F4D218 Kuning, #C69043 Kuning Emas).
+- 6 Fitur Utama Aplikasi Sleman Digital:
+  1. Layanan Informasi
+  2. Layanan Kemiskinan
+  3. Layanan Pengaduan
+  4. Layanan Ekonomi
+  5. Layanan Darurat (SOS)
+  6. Layanan Kesehatan
