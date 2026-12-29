@@ -1,13 +1,16 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { db } = require('../db');
+const { encryptPassword } = require('../passwordVault');
 const {
   signToken,
   requireAuth,
+  requireSuperAdmin,
   normalizeRole,
   getUserWithAgent,
   validatePasswordComplexity,
 } = require('../auth');
+const userRoutes = require('./userRoutes');
 
 const router = express.Router();
 
@@ -54,26 +57,36 @@ router.post('/login', (req, res) => {
     });
   }
 
-  const { email, password } = req.body || {};
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email dan kata sandi wajib diisi.' });
+  const rawIdentifier = req.body?.username ?? req.body?.email;
+  const { password } = req.body || {};
+  if (!rawIdentifier || !password) {
+    return res.status(400).json({ error: 'Username dan kata sandi wajib diisi.' });
   }
 
+  const cleanIdentifier = String(rawIdentifier).trim().toLowerCase().replace(/^@+/, '');
   const user = db
     .prepare(
-      'SELECT id, name, email, password_hash, role, unit, assigned_agent_id, is_active FROM users WHERE email = ?'
+      'SELECT id, name, email, password_hash, password_enc, role, unit, assigned_agent_id, is_active FROM users WHERE lower(email) = ?'
     )
-    .get(String(email).trim().toLowerCase());
+    .get(cleanIdentifier);
 
   if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
     recordLoginFailure(ip);
-    return res.status(401).json({ error: 'Email atau kata sandi tidak sesuai.' });
+    return res.status(401).json({ error: 'Username atau kata sandi tidak sesuai.' });
   }
 
   if (!user.is_active) {
     return res.status(403).json({
       error: 'Akun admin Anda sedang dinonaktifkan oleh Super Admin Diskominfo.',
     });
+  }
+
+  // Ensure encrypted copy exists so user can view their own password in account settings
+  if (!user.password_enc) {
+    db.prepare('UPDATE users SET password_enc = ? WHERE id = ?').run(
+      encryptPassword(String(password)),
+      user.id
+    );
   }
 
   loginFails.delete(ip);
@@ -100,7 +113,66 @@ router.get('/me', requireAuth, (req, res) => {
   return res.json({ user: req.user });
 });
 
-router.post('/change-password', requireAuth, (req, res) => {
+router.put('/me', requireAuth, requireSuperAdmin, async (req, res) => {
+  const existing = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  if (!existing) {
+    return res.status(404).json({ error: 'Akun admin tidak ditemukan.' });
+  }
+
+  const body = req.body || {};
+  const nextName = body.name !== undefined ? String(body.name).trim() : existing.name;
+  if (nextName.length < 3) {
+    return res.status(400).json({ error: 'Nama pengelola minimal 3 karakter.' });
+  }
+
+  let nextEmail = existing.email.toLowerCase();
+  const incomingIdent = body.username !== undefined ? body.username : body.email;
+  if (incomingIdent !== undefined) {
+    const emailCheck = await userRoutes.validateAdminEmail(incomingIdent);
+    if (!emailCheck.ok) {
+      return res.status(400).json({ error: emailCheck.error });
+    }
+    nextEmail = emailCheck.email;
+  }
+
+  if (nextEmail !== existing.email.toLowerCase()) {
+    const dup = db
+      .prepare('SELECT id, name FROM users WHERE lower(email) = ? AND id != ?')
+      .get(nextEmail, existing.id);
+    if (dup) {
+      return res.status(409).json({
+        error: `Username "${nextEmail}" sudah digunakan oleh akun "${dup.name}".`,
+      });
+    }
+  }
+
+  let nextHash = existing.password_hash;
+  let nextEnc = existing.password_enc || '';
+  if (body.password !== undefined && String(body.password).length > 0) {
+    const incomingPass = String(body.password);
+    const sameAsExisting = bcrypt.compareSync(incomingPass, existing.password_hash);
+    if (!sameAsExisting) {
+      const pwCheck = validatePasswordComplexity(incomingPass, nextEmail);
+      if (!pwCheck.ok) {
+        return res.status(400).json({ error: pwCheck.error });
+      }
+      nextHash = bcrypt.hashSync(incomingPass, 10);
+    }
+    nextEnc = encryptPassword(incomingPass);
+  }
+
+  const nextUnit =
+    body.unit !== undefined ? String(body.unit).trim() || existing.unit : existing.unit;
+
+  db.prepare(
+    `UPDATE users SET name = ?, email = ?, password_hash = ?, password_enc = ?, unit = ? WHERE id = ?`
+  ).run(nextName, nextEmail, nextHash, nextEnc, nextUnit, existing.id);
+
+  const updated = getUserWithAgent(existing.id);
+  return res.json({ user: updated });
+});
+
+router.post('/change-password', requireAuth, requireSuperAdmin, (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
   if (!currentPassword || !newPassword) {
     return res
@@ -127,8 +199,10 @@ router.post('/change-password', requireAuth, (req, res) => {
   }
 
   const nextHash = bcrypt.hashSync(cleanNew, 10);
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+  const nextEnc = encryptPassword(cleanNew);
+  db.prepare('UPDATE users SET password_hash = ?, password_enc = ? WHERE id = ?').run(
     nextHash,
+    nextEnc,
     user.id
   );
 

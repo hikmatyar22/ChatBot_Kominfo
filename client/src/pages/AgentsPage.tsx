@@ -2,16 +2,16 @@ import React, { useEffect, useState } from 'react';
 import {
   Plus,
   Search,
-  ExternalLink,
   X,
   Bot,
   RotateCcw,
-  Copy,
-  Check,
   ChevronLeft,
   ChevronRight,
   Pencil,
   Trash2,
+  Eye,
+  EyeOff,
+  AlertCircle,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -19,7 +19,6 @@ import {
   validatePasswordClient,
 } from '../api';
 import type { AdminUserRecord, Agent, User } from '../types';
-import { PageBanner } from '../components/PageBanner';
 
 interface AgentsPageProps {
   currentUser: User;
@@ -27,13 +26,7 @@ interface AgentsPageProps {
   onOpenAgent: (agentId: string) => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
   onAgentsChanged?: () => void;
-}
-
-function providerLabel(provider?: string): string {
-  if (provider === 'gemini') return 'Gemini Free';
-  if (provider === 'groq') return 'Groq Free';
-  if (provider === 'ollama') return 'Ollama Lokal';
-  return 'AI Belum Diatur';
+  onUserUpdated?: (user: User) => void;
 }
 
 export const AgentsPage: React.FC<AgentsPageProps> = ({
@@ -42,6 +35,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
   onOpenAgent,
   onNotify,
   onAgentsChanged,
+  onUserUpdated,
 }) => {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
@@ -50,13 +44,14 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
   const [roleFilter, setRoleFilter] = useState<'all' | 'super' | 'specialized'>('all');
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 8;
-  const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // Unified Onboarding Modal: Langkah 1 Akun Admin Baru -> Langkah 2 Chatbot OPD Baru
   const [showCreate, setShowCreate] = useState(false);
+  const [showCreatePw, setShowCreatePw] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
+  const [createFieldErrors, setCreateFieldErrors] = useState<Record<string, string>>({});
   const [createForm, setCreateForm] = useState({
     admin_name: '',
     admin_email: '',
@@ -69,8 +64,10 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
 
   // Edit Existing Admin Modal
   const [editingUser, setEditingUser] = useState<AdminUserRecord | null>(null);
+  const [showAdminPw, setShowAdminPw] = useState(false);
   const [savingAdmin, setSavingAdmin] = useState(false);
   const [adminFormError, setAdminFormError] = useState('');
+  const [adminFieldErrors, setAdminFieldErrors] = useState<Record<string, string>>({});
   const [adminForm, setAdminForm] = useState({
     name: '',
     email: '',
@@ -85,8 +82,11 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
 
   // Unified Edit Row Modal (Chatbot + its Pengelola)
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
+  const [showCurrentPw, setShowCurrentPw] = useState(true);
+  const [showAgentPw, setShowAgentPw] = useState(false);
   const [savingAgent, setSavingAgent] = useState(false);
   const [agentFormError, setAgentFormError] = useState('');
+  const [agentFieldErrors, setAgentFieldErrors] = useState<Record<string, string>>({});
   const [agentForm, setAgentForm] = useState({
     name: '',
     opd_name: '',
@@ -95,13 +95,10 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
     admin_id: '',
     admin_name: '',
     admin_email: '',
+    current_admin_password: '',
     admin_password: '',
     admin_is_active: true,
   });
-
-  const apiBase = window.location.origin.includes('5173')
-    ? 'http://localhost:3001'
-    : window.location.origin;
 
   async function loadAll() {
     setLoading(true);
@@ -129,14 +126,6 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
     loadAll();
   }, [isSuperAdmin]);
 
-  function copyEmbed(slug: string, name: string) {
-    const snippet = `<script src="${apiBase}/widget.js" data-agent="${slug}"></script>`;
-    navigator.clipboard.writeText(snippet);
-    setCopiedSlug(slug);
-    onNotify(`Kode embed untuk "${name}" berhasil disalin!`);
-    setTimeout(() => setCopiedSlug(null), 1800);
-  }
-
   async function handleToggleStatus(agent: Agent) {
     const nextStatus = agent.status === 'active' ? 'inactive' : 'active';
     setTogglingId(agent.id);
@@ -150,8 +139,8 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
       );
       onNotify(
         nextStatus === 'active'
-          ? `Chatbot "${agent.name}" diaktifkan kembali.`
-          : `Chatbot "${agent.name}" dinonaktifkan sementara.`
+          ? `Chatbot "${agent.name}" aktif dan tampil kembali pada website embed.`
+          : `Chatbot "${agent.name}" dinonaktifkan (disembunyikan dari website embed).`
       );
       onAgentsChanged?.();
     } catch (err: any) {
@@ -163,6 +152,8 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
 
   function openCreateModal() {
     setCreateError('');
+    setCreateFieldErrors({});
+    setShowCreatePw(false);
     setCreateForm({
       admin_name: '',
       admin_email: '',
@@ -178,34 +169,39 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
   async function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
     setCreateError('');
+    const errs: Record<string, string> = {};
 
-    if (!createForm.admin_name.trim()) {
-      setCreateError('Nama lengkap Admin Dinas wajib diisi terlebih dahulu.');
-      return;
+    if (createForm.admin_name.trim().length < 3) {
+      errs.admin_name = 'Nama lengkap minimal 3 karakter.';
     }
+    const cleanEmail = createForm.admin_email.trim().toLowerCase().replace(/^@+/, '');
     const emailErr = validateAdminEmailClient(createForm.admin_email);
     if (emailErr) {
-      setCreateError(emailErr);
-      return;
+      errs.admin_email = emailErr;
+    } else {
+      const dup = users.find((u) => u.email.toLowerCase() === cleanEmail);
+      if (dup) {
+        errs.admin_email = `Username "${cleanEmail}" sudah dipakai oleh "${dup.name}".`;
+      }
     }
-    const cleanEmail = createForm.admin_email.trim().toLowerCase();
-    const dup = users.find((u) => u.email.toLowerCase() === cleanEmail);
-    if (dup) {
-      setCreateError(
-        `Email "${cleanEmail}" sudah terdaftar pada akun "${dup.name}". Gunakan email lain.`
-      );
-      return;
+    if (!createForm.admin_password) {
+      errs.admin_password = 'Kata sandi wajib diisi.';
+    } else {
+      const pwErr = validatePasswordClient(createForm.admin_password, cleanEmail);
+      if (pwErr) errs.admin_password = pwErr;
     }
-    const pwErr = validatePasswordClient(createForm.admin_password, cleanEmail);
-    if (pwErr) {
-      setCreateError(pwErr);
-      return;
+    if (createForm.opd_name.trim().length < 3) {
+      errs.opd_name = 'Nama instansi minimal 3 karakter.';
+    }
+    if (createForm.name.trim().length < 3) {
+      errs.name = 'Nama chatbot minimal 3 karakter.';
     }
 
-    if (!createForm.opd_name.trim() || !createForm.name.trim()) {
-      setCreateError('Nama instansi / OPD dan nama chatbot wajib diisi.');
+    if (Object.keys(errs).length > 0) {
+      setCreateFieldErrors(errs);
       return;
     }
+    setCreateFieldErrors({});
 
     setCreating(true);
     try {
@@ -246,11 +242,13 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
   function openEditAdminModal(u: AdminUserRecord) {
     setEditingUser(u);
     setAdminFormError('');
+    setAdminFieldErrors({});
+    setShowAdminPw(false);
     const opdAgents = agents.filter((a) => a.agent_role !== 'super');
     setAdminForm({
       name: u.name,
       email: u.email,
-      password: '',
+      password: u.current_password || '',
       role: u.role === 'super_admin' ? 'super_admin' : 'dinas_admin',
       assigned_agent_id: u.assigned_agent_id || opdAgents[0]?.id || '',
       unit: u.unit || '',
@@ -262,28 +260,33 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
     e.preventDefault();
     if (!editingUser) return;
     setAdminFormError('');
+    const errs: Record<string, string> = {};
+
+    if (adminForm.name.trim().length < 3) {
+      errs.name = 'Nama lengkap minimal 3 karakter.';
+    }
+    const cleanEmail = adminForm.email.trim().toLowerCase().replace(/^@+/, '');
     const emailErr = validateAdminEmailClient(adminForm.email);
     if (emailErr) {
-      setAdminFormError(emailErr);
-      return;
-    }
-    const cleanEmail = adminForm.email.trim().toLowerCase();
-    const dup = users.find(
-      (u) => u.email.toLowerCase() === cleanEmail && u.id !== editingUser.id
-    );
-    if (dup) {
-      setAdminFormError(
-        `Email "${cleanEmail}" sudah terdaftar pada akun "${dup.name}". Gunakan email lain.`
+      errs.email = emailErr;
+    } else {
+      const dup = users.find(
+        (u) => u.email.toLowerCase() === cleanEmail && u.id !== editingUser.id
       );
-      return;
+      if (dup) {
+        errs.email = `Username "${cleanEmail}" sudah dipakai oleh "${dup.name}".`;
+      }
     }
     if (adminForm.password.length > 0) {
       const pwErr = validatePasswordClient(adminForm.password, cleanEmail);
-      if (pwErr) {
-        setAdminFormError(pwErr);
-        return;
-      }
+      if (pwErr) errs.password = pwErr;
     }
+
+    if (Object.keys(errs).length > 0) {
+      setAdminFieldErrors(errs);
+      return;
+    }
+    setAdminFieldErrors({});
 
     setSavingAdmin(true);
     try {
@@ -312,21 +315,41 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
     }
   }
 
+  function getAdminsForAgent(a: Agent): AdminUserRecord[] {
+    if (!isSuperAdmin) return [];
+    if (a.agent_role === 'super') {
+      return superAdmins.length > 0
+        ? superAdmins
+        : [
+            {
+              ...currentUser,
+              is_active: currentUser.is_active ?? true,
+              created_at: '',
+            },
+          ];
+    }
+    return dinasAdminsByAgent.get(a.id) || [];
+  }
+
   function selectAdminForAgentModal(u: AdminUserRecord) {
     setAgentForm((prev) => ({
       ...prev,
       admin_id: u.id,
       admin_name: u.name,
       admin_email: u.email,
+      current_admin_password: u.current_password || '',
       admin_password: '',
       admin_is_active: u.is_active,
     }));
   }
 
   function openEditAgentModal(a: Agent) {
-    const primaryAdmin = dinasAdminsByAgent.get(a.id)?.[0] || null;
+    const primaryAdmin = getAdminsForAgent(a)[0] || null;
     setEditingAgent(a);
     setAgentFormError('');
+    setAgentFieldErrors({});
+    setShowCurrentPw(true);
+    setShowAgentPw(false);
     setAgentForm({
       name: a.name || '',
       opd_name: a.opd_name || '',
@@ -335,6 +358,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
       admin_id: primaryAdmin?.id || '',
       admin_name: primaryAdmin?.name || '',
       admin_email: primaryAdmin?.email || '',
+      current_admin_password: primaryAdmin?.current_password || '',
       admin_password: '',
       admin_is_active: primaryAdmin?.is_active ?? true,
     });
@@ -344,41 +368,43 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
     e.preventDefault();
     if (!editingAgent) return;
     setAgentFormError('');
-    if (!agentForm.opd_name.trim() || !agentForm.name.trim()) {
-      setAgentFormError('Nama instansi dan nama chatbot wajib diisi.');
-      return;
+    const errs: Record<string, string> = {};
+
+    if (agentForm.opd_name.trim().length < 3) {
+      errs.opd_name = 'Nama instansi minimal 3 karakter.';
+    }
+    if (agentForm.name.trim().length < 3) {
+      errs.name = 'Nama chatbot minimal 3 karakter.';
     }
 
     const hasAdminToUpdate = Boolean(isSuperAdmin && agentForm.admin_id);
-    let cleanAdminEmail = '';
+    const cleanAdminEmail = agentForm.admin_email.trim().toLowerCase().replace(/^@+/, '');
     if (hasAdminToUpdate) {
-      if (!agentForm.admin_name.trim()) {
-        setAgentFormError('Nama pengelola tidak boleh kosong.');
-        return;
+      if (agentForm.admin_name.trim().length < 3) {
+        errs.admin_name = 'Nama pengelola minimal 3 karakter.';
       }
       const emailErr = validateAdminEmailClient(agentForm.admin_email);
       if (emailErr) {
-        setAgentFormError(emailErr);
-        return;
-      }
-      cleanAdminEmail = agentForm.admin_email.trim().toLowerCase();
-      const dup = users.find(
-        (u) => u.email.toLowerCase() === cleanAdminEmail && u.id !== agentForm.admin_id
-      );
-      if (dup) {
-        setAgentFormError(
-          `Email "${cleanAdminEmail}" sudah terdaftar pada akun "${dup.name}". Gunakan email lain.`
+        errs.admin_email = emailErr;
+      } else {
+        const dup = users.find(
+          (u) => u.email.toLowerCase() === cleanAdminEmail && u.id !== agentForm.admin_id
         );
-        return;
+        if (dup) {
+          errs.admin_email = `Username "${cleanAdminEmail}" sudah dipakai oleh "${dup.name}".`;
+        }
       }
       if (agentForm.admin_password.length > 0) {
         const pwErr = validatePasswordClient(agentForm.admin_password, cleanAdminEmail);
-        if (pwErr) {
-          setAgentFormError(pwErr);
-          return;
-        }
+        if (pwErr) errs.admin_password = pwErr;
       }
     }
+
+    if (Object.keys(errs).length > 0) {
+      setAgentFieldErrors(errs);
+      return;
+    }
+    setAgentFieldErrors({});
 
     setSavingAgent(true);
     try {
@@ -400,16 +426,23 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
           name: agentForm.admin_name.trim(),
           email: cleanAdminEmail,
           unit: agentForm.opd_name.trim(),
-          assigned_agent_id: editingAgent.id,
+          assigned_agent_id:
+            editingAgent.agent_role === 'super' ? null : editingAgent.id,
           is_active: agentForm.admin_is_active,
         };
         if (agentForm.admin_password.length > 0) {
           userPayload.password = agentForm.admin_password;
         }
-        await apiRequest(`/api/users/${agentForm.admin_id}`, {
-          method: 'PUT',
-          body: JSON.stringify(userPayload),
-        });
+        const userRes = await apiRequest<{ user: User }>(
+          `/api/users/${agentForm.admin_id}`,
+          {
+            method: 'PUT',
+            body: JSON.stringify(userPayload),
+          }
+        );
+        if (userRes.user && userRes.user.id === currentUser.id) {
+          onUserUpdated?.(userRes.user);
+        }
       }
 
       onNotify(`Perubahan layanan "${payload.name}" berhasil disimpan.`);
@@ -444,12 +477,16 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
   }, [search, roleFilter]);
 
   const opdOnlyAgents = agents.filter((a) => a.agent_role !== 'super');
+  const superAdmins: AdminUserRecord[] = [];
   const dinasAdminsByAgent = new Map<string, AdminUserRecord[]>();
   const orphanedAdmins: AdminUserRecord[] = [];
   const agentIdSet = new Set(agents.map((a) => a.id));
 
   for (const u of users) {
-    if (u.role === 'super_admin') continue;
+    if (u.role === 'super_admin') {
+      superAdmins.push(u);
+      continue;
+    }
     if (u.assigned_agent_id && agentIdSet.has(u.assigned_agent_id)) {
       const list = dinasAdminsByAgent.get(u.assigned_agent_id) || [];
       list.push(u);
@@ -462,7 +499,10 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
   const hasFilter = search.trim() !== '' || roleFilter !== 'all';
   const filtered = agents.filter((a) => {
     const q = search.toLowerCase().trim();
-    const assignedAdmins = dinasAdminsByAgent.get(a.id) || [];
+    const assignedAdmins =
+      a.agent_role === 'super'
+        ? superAdmins
+        : dinasAdminsByAgent.get(a.id) || [];
     const matchAdmin = assignedAdmins.some(
       (u) =>
         u.name.toLowerCase().includes(q) ||
@@ -488,97 +528,143 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Page Banner — Single Primary CTA */}
-      <PageBanner
-        titlePrefix={isSuperAdmin ? 'Kelola' : 'Chatbot'}
-        titleHighlight={isSuperAdmin ? 'Chatbot & Pengelola' : 'Instansi Saya'}
-        subtitle={
-          isSuperAdmin
-            ? 'Atur asisten virtual, materi layanan, dan akun pengelola tiap instansi.'
-            : 'Kelola profil, materi layanan, API live, dan kode embed untuk chatbot instansi Anda.'
-        }
-        actions={
-          isSuperAdmin ? (
+      {/* Formal Government / Diskominfo Masthead (Unified with Beranda) */}
+      <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-[#072B56] via-[#0A3C75] to-[#124C8E] text-white shadow-[0_4px_18px_rgba(10,60,117,0.16)] border border-[#0A3C75]">
+        <div className="h-[3px] w-full bg-gradient-to-r from-[#D4A64A] via-[#E6C574] to-[#D4A64A]/60" />
+        <div className="px-5 py-4 sm:px-6 sm:py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-white/12 border border-white/20 text-white flex items-center justify-center shrink-0">
+              <Bot className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-sky-200/90">
+                {isSuperAdmin
+                  ? 'Dinas Komunikasi dan Informatika Kabupaten Sleman'
+                  : 'Pengelolaan Layanan Perangkat Daerah'}
+              </div>
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white mt-0.5">
+                {isSuperAdmin ? 'Chatbot & Pengelola' : 'Chatbot Instansi'}
+              </h1>
+              <p className="text-xs sm:text-[13px] text-sky-100/85 mt-0.5">
+                {isSuperAdmin
+                  ? 'Kelola layanan asisten virtual, basis materi, status tayang, dan akun pengelola tiap perangkat daerah.'
+                  : 'Kelola profil, basis pengetahuan, integrasi API, dan kode pasang web untuk chatbot instansi Anda.'}
+              </p>
+            </div>
+          </div>
+
+          {isSuperAdmin && (
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white hover:bg-[#EEF4FB] text-[#0A3C75] text-xs font-extrabold shadow-sm transition-colors self-start md:self-auto shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Tambah Layanan
             </button>
-          ) : undefined
-        }
-      />
+          )}
+        </div>
+      </div>
 
-      {/* Clean Filter & Search Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-3 shadow-[0_2px_10px_rgba(10,60,117,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={
-                isSuperAdmin
-                  ? 'Cari layanan atau pengelola...'
-                  : 'Cari nama chatbot atau instansi...'
-              }
-              className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50/70 rounded-xl border border-slate-200 focus:bg-white focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
-            />
+      {/* Unified Service & Admin Management Card */}
+      <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
+        {/* Card Header + Integrated Search & Filter */}
+        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
+              <Bot className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900 truncate">
+                  {isSuperAdmin
+                    ? 'Daftar Layanan Chatbot & Pengelola OPD'
+                    : 'Layanan Chatbot Instansi Anda'}
+                </h2>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[#0A3C75] shrink-0 tabular-nums">
+                  {filtered.length} / {agents.length}
+                </span>
+              </div>
+              <p className="text-[11.5px] text-slate-500 truncate">
+                {isSuperAdmin
+                  ? 'Klik nama layanan untuk membuka pengaturan chatbot, atau gunakan tombol Ubah dan Hapus'
+                  : 'Klik nama layanan untuk membuka pengaturan chatbot instansi Anda'}
+              </p>
+            </div>
           </div>
 
-          {isSuperAdmin && (
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value as any)}
-              className="px-3.5 py-2 text-xs sm:text-sm bg-white rounded-xl border border-slate-200 text-slate-700 font-medium focus:border-[#0A3C75] outline-none"
-            >
-              <option value="all">Semua Layanan</option>
-              <option value="super">Portal Utama</option>
-              <option value="specialized">Khusus Instansi</option>
-            </select>
-          )}
+          {(isSuperAdmin || agents.length > 1) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:flex-initial sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={
+                    isSuperAdmin
+                      ? 'Cari layanan atau pengelola...'
+                      : 'Cari nama chatbot atau instansi...'
+                  }
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-white rounded-lg border border-[#CBD8EA] focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
+                />
+              </div>
 
-          {hasFilter && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setRoleFilter('all');
-              }}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border bg-[#EEF4FB] border-[#CBD8EA] text-[#0A3C75] hover:bg-[#E2ECF8] text-xs font-bold cursor-pointer shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset
-            </button>
+              {isSuperAdmin && (
+                <select
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value as any)}
+                  className="px-3 py-2 text-xs bg-white rounded-lg border border-[#CBD8EA] text-slate-700 font-semibold focus:border-[#0A3C75] outline-none"
+                >
+                  <option value="all">Semua Layanan</option>
+                  <option value="super">Portal Utama</option>
+                  <option value="specialized">Khusus OPD</option>
+                </select>
+              )}
+
+              <button
+                type="button"
+                disabled={!hasFilter}
+                onClick={() => {
+                  setSearch('');
+                  setRoleFilter('all');
+                }}
+                title={
+                  hasFilter
+                    ? 'Atur ulang pencarian dan filter'
+                    : 'Aktif otomatis saat pencarian atau filter digunakan'
+                }
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold shrink-0 transition-colors ${
+                  hasFilter
+                    ? 'bg-white border-[#0A3C75] text-[#0A3C75] hover:bg-[#EEF4FB] cursor-pointer'
+                    : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Atur Ulang
+              </button>
+            </div>
           )}
         </div>
 
-        <span className="text-xs font-semibold text-slate-500 px-1 shrink-0">
-          {filtered.length} dari {agents.length} layanan
-        </span>
-      </div>
-
-      {/* Unified Agent + Admin Table (5 clean, roomy columns) */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.04)] overflow-hidden">
         {loading ? (
           <div className="p-10 text-center text-sm text-slate-400">
             Memuat data layanan...
           </div>
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center">
-            <Bot className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm font-bold text-slate-700">
+            <div className="w-12 h-12 rounded-xl bg-[#EEF4FB] border border-[#D4E1F0] text-[#0A3C75] flex items-center justify-center mx-auto mb-3">
+              <Bot className="w-6 h-6" />
+            </div>
+            <p className="text-sm font-bold text-slate-800">
               {agents.length === 0
-                ? 'Belum ada layanan chatbot terdaftar'
-                : 'Tidak ada hasil yang cocok'}
+                ? 'Belum Ada Layanan Chatbot Terdaftar'
+                : 'Tidak Ada Layanan yang Cocok'}
             </p>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
               {agents.length === 0
-                ? 'Klik "Tambah Layanan" untuk membuat akun pengelola dan chatbot pertamanya.'
-                : 'Coba ubah kata kunci pencarian atau klik Reset.'}
+                ? 'Klik tombol "Tambah Layanan" di kanan atas untuk membuat akun pengelola OPD dan layanan chatbot pertamanya.'
+                : 'Coba ubah kata kunci pencarian atau klik Atur Ulang.'}
             </p>
           </div>
         ) : (
@@ -586,27 +672,25 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/70">
-                    <th className="py-3.5 pl-5 pr-3">Chatbot</th>
-                    <th className="py-3.5 px-3">Basis Data</th>
-                    {isSuperAdmin && <th className="py-3.5 px-3">Pengelola</th>}
-                    <th className="py-3.5 px-3">Status</th>
-                    <th className="py-3.5 pl-3 pr-5 text-right">Aksi</th>
+                  <tr className="border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-[#F8FAFD]">
+                    <th className="py-3 pl-5 pr-3">Layanan &amp; Instansi</th>
+                    {isSuperAdmin && <th className="py-3 px-3">Pengelola</th>}
+                    <th className="py-3 px-3">Status Tayang</th>
+                    <th className="py-3 pl-3 pr-5 text-right">Tindakan</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {paginated.map((agent) => {
-                    const isCopied = copiedSlug === agent.slug;
-                    const assignedAdmins = dinasAdminsByAgent.get(agent.id) || [];
+                    const assignedAdmins = getAdminsForAgent(agent);
                     return (
                       <tr
                         key={agent.id}
-                        className="hover:bg-[#F6F9FC] transition-colors"
+                        className="hover:bg-[#F8FBFF] transition-colors"
                       >
-                        {/* Col 1: Chatbot Name & Instansi */}
+                        {/* Col 1: Layanan & Instansi */}
                         <td className="py-3.5 pl-5 pr-3 min-w-[230px]">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-full bg-[#0A3C75] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                            <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white font-bold text-xs flex items-center justify-center shrink-0">
                               {agent.widget_config?.avatarText || 'SD'}
                             </div>
                             <div className="min-w-0">
@@ -618,11 +702,6 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                                 >
                                   {agent.name}
                                 </button>
-                                {agent.agent_role === 'super' && (
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF4FB] text-[#0A3C75] border border-[#CBD8EA]">
-                                    Portal Utama
-                                  </span>
-                                )}
                               </div>
                               <div className="text-xs text-slate-500 mt-0.5">
                                 {agent.opd_name}
@@ -631,17 +710,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                           </div>
                         </td>
 
-                        {/* Col 2: Materi & AI */}
-                        <td className="py-3.5 px-3 whitespace-nowrap">
-                          <div className="text-xs font-semibold text-slate-800">
-                            {agent.source_count || 0} Materi · {agent.connector_count || 0} API
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
-                            {providerLabel(agent.llm_provider)}
-                          </div>
-                        </td>
-
-                        {/* Col 3: Pengelola (plain, clean, no nested box or duplicate switch) */}
+                        {/* Col 2: Pengelola (Super Admin only) */}
                         {isSuperAdmin && (
                           <td className="py-3.5 px-3 min-w-[215px]">
                             {assignedAdmins.length === 0 ? (
@@ -664,8 +733,8 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                                         </span>
                                       )}
                                     </div>
-                                    <div className="text-[11px] text-slate-500">
-                                      {u.email}
+                                    <div className="text-[11px] text-slate-500 font-mono">
+                                      @{u.email}
                                     </div>
                                   </div>
                                 ))}
@@ -674,7 +743,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                           </td>
                         )}
 
-                        {/* Col 4: Single Chatbot Status Toggle */}
+                        {/* Col 3: Status Toggle */}
                         <td className="py-3.5 px-3 whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
                             <button
@@ -684,8 +753,8 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                               disabled={!isSuperAdmin || togglingId === agent.id}
                               title={
                                 isSuperAdmin
-                                  ? 'Ubah status aktif/nonaktif chatbot'
-                                  : 'Status aktif/nonaktif dikelola oleh Super Admin Diskominfo'
+                                  ? 'Aktif = tampil di website embed · Nonaktif = widget chatbot disembunyikan dari website'
+                                  : 'Status tayang embed dikelola oleh Super Admin Diskominfo'
                               }
                               onClick={() => handleToggleStatus(agent)}
                               className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full transition-colors ${
@@ -716,47 +785,27 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                           </div>
                         </td>
 
-                        {/* Col 5: Copy Embed, Demo Portal, Atur */}
+                        {/* Col 4: Tindakan (Ikon Ubah & Hapus tegas) */}
                         <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => copyEmbed(agent.slug, agent.name)}
-                              title={`Salin script embed (${agent.slug})`}
-                              className="p-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#0A3C75] hover:bg-[#EEF4FB] text-slate-500 hover:text-[#0A3C75] transition-colors cursor-pointer"
-                            >
-                              {isCopied ? (
-                                <Check className="w-3.5 h-3.5 text-[#0A3C75]" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                            <a
-                              href={`${apiBase}/demo-portal/${agent.slug}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              title="Buka simulasi website dengan widget aktif"
-                              className="p-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#0A3C75] hover:bg-[#EEF4FB] text-slate-500 hover:text-[#0A3C75] transition-colors"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
+                          <div className="inline-flex items-center justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => openEditAgentModal(agent)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl sleman-btn-primary text-xs font-bold cursor-pointer"
+                              title="Ubah identitas layanan & pengelola"
+                              aria-label="Ubah identitas layanan & pengelola"
+                              className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-[#0A3C75] hover:bg-[#082F5E] text-white shadow-xs transition-colors cursor-pointer"
                             >
-                              <Pencil className="w-3.5 h-3.5" />
-                              Edit
+                              <Pencil className="w-4 h-4" strokeWidth={2.2} />
                             </button>
                             {isSuperAdmin && agent.agent_role !== 'super' && (
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget(agent)}
                                 title="Hapus chatbot dan akun pengelola"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-600 hover:border-red-600 text-red-700 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                                aria-label="Hapus chatbot dan akun pengelola"
+                                className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white shadow-xs transition-colors cursor-pointer"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                Hapus
+                                <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                               </button>
                             )}
                           </div>
@@ -769,17 +818,17 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
             </div>
 
             {totalPages > 1 && (
-              <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="px-5 py-3 border-t border-slate-100 bg-[#F8FAFD] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                 <span className="text-slate-500">
                   Halaman <strong className="text-slate-800">{safePage}</strong> dari{' '}
-                  <strong className="text-slate-800">{totalPages}</strong> ({filtered.length} chatbot)
+                  <strong className="text-slate-800">{totalPages}</strong> ({filtered.length} layanan)
                 </span>
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     type="button"
                     disabled={safePage <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                     Sebelumnya
@@ -788,7 +837,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                     type="button"
                     disabled={safePage >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
                   >
                     Berikutnya
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -832,6 +881,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateSubmit}
+            noValidate
             autoComplete="off"
             className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
           >
@@ -850,8 +900,9 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
 
             <div className="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1">
               {createError && (
-                <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium">
-                  {createError}
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{createError}</span>
                 </div>
               )}
 
@@ -872,55 +923,108 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                   </label>
                   <input
                     type="text"
-                    required
                     value={createForm.admin_name}
-                    onChange={(e) =>
-                      setCreateForm({ ...createForm, admin_name: e.target.value })
-                    }
-                    placeholder="Admin Layanan Instansi"
-                    className="w-full px-3 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                    onChange={(e) => {
+                      setCreateForm({ ...createForm, admin_name: e.target.value });
+                      if (createFieldErrors.admin_name) {
+                        setCreateFieldErrors((p) => ({ ...p, admin_name: '' }));
+                      }
+                    }}
+                    placeholder="Admin Dukcapil Sleman"
+                    className={`w-full px-3 py-2 text-sm bg-white rounded-xl border outline-none ${
+                      createFieldErrors.admin_name
+                        ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                        : 'border-slate-300 focus:border-[#0A3C75]'
+                    }`}
                   />
+                  {createFieldErrors.admin_name && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">
+                      {createFieldErrors.admin_name}
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
-                      Email Aktif *
+                      Username *
                     </label>
                     <input
-                      type="email"
-                      required
+                      type="text"
                       autoComplete="off"
                       value={createForm.admin_email}
-                      onChange={(e) =>
-                        setCreateForm({ ...createForm, admin_email: e.target.value })
-                      }
-                      placeholder="admin.dinas@gmail.com"
-                      className="w-full px-3 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                      onChange={(e) => {
+                        setCreateForm({ ...createForm, admin_email: e.target.value });
+                        if (createFieldErrors.admin_email) {
+                          setCreateFieldErrors((p) => ({ ...p, admin_email: '' }));
+                        }
+                      }}
+                      placeholder="admin_dukcapil"
+                      className={`w-full px-3 py-2 text-sm bg-white rounded-xl border outline-none ${
+                        createFieldErrors.admin_email
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                          : 'border-slate-300 focus:border-[#0A3C75]'
+                      }`}
                     />
+                    {createFieldErrors.admin_email && (
+                      <p className="mt-1 text-[11px] font-medium text-red-600">
+                        {createFieldErrors.admin_email}
+                      </p>
+                    )}
                   </div>
 
                   <div>
                     <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
                       Kata Sandi *
                     </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      autoComplete="new-password"
-                      value={createForm.admin_password}
-                      onChange={(e) =>
-                        setCreateForm({
-                          ...createForm,
-                          admin_password: e.target.value,
-                        })
-                      }
-                      placeholder="Min. 8 karakter + simbol"
-                      className="w-full px-3 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showCreatePw ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={createForm.admin_password}
+                        onChange={(e) => {
+                          setCreateForm({
+                            ...createForm,
+                            admin_password: e.target.value,
+                          });
+                          if (createFieldErrors.admin_password) {
+                            setCreateFieldErrors((p) => ({ ...p, admin_password: '' }));
+                          }
+                        }}
+                        placeholder="Dukcapil@2026"
+                        className={`w-full pl-3 pr-9 py-2 text-sm bg-white rounded-xl border outline-none ${
+                          createFieldErrors.admin_password
+                            ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                            : 'border-slate-300 focus:border-[#0A3C75]'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCreatePw((v) => !v)}
+                        aria-label={
+                          showCreatePw
+                            ? 'Sembunyikan kata sandi'
+                            : 'Lihat kata sandi'
+                        }
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0A3C75] cursor-pointer"
+                      >
+                        {showCreatePw ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                    {createFieldErrors.admin_password && (
+                      <p className="mt-1 text-[11px] font-medium text-red-600">
+                        {createFieldErrors.admin_password}
+                      </p>
+                    )}
                   </div>
                 </div>
+                <p className="text-[10.5px] text-slate-500">
+                  Username 4–30 karakter (huruf kecil, angka, titik, atau <code>_</code>). Kata sandi min. 8 karakter dengan huruf besar, kecil, angka, dan simbol.
+                </p>
               </div>
 
               {/* LANGKAH 2: CHATBOT INSTANSI */}
@@ -930,7 +1034,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                     2
                   </span>
                   <div className="text-xs font-extrabold text-slate-900">
-                    Chatbot Instansi
+                    Chatbot Khusus OPD
                   </div>
                 </div>
 
@@ -941,14 +1045,25 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                     </label>
                     <input
                       type="text"
-                      required
                       value={createForm.opd_name}
-                      onChange={(e) =>
-                        setCreateForm({ ...createForm, opd_name: e.target.value })
-                      }
-                      placeholder="DPMPTSP Kab. Sleman"
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                      onChange={(e) => {
+                        setCreateForm({ ...createForm, opd_name: e.target.value });
+                        if (createFieldErrors.opd_name) {
+                          setCreateFieldErrors((p) => ({ ...p, opd_name: '' }));
+                        }
+                      }}
+                      placeholder="Dinas Dukcapil Sleman"
+                      className={`w-full px-3 py-2 text-sm rounded-xl border outline-none ${
+                        createFieldErrors.opd_name
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                          : 'border-slate-300 focus:border-[#0A3C75]'
+                      }`}
                     />
+                    {createFieldErrors.opd_name && (
+                      <p className="mt-1 text-[11px] font-medium text-red-600">
+                        {createFieldErrors.opd_name}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
@@ -956,50 +1071,45 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                     </label>
                     <input
                       type="text"
-                      required
                       value={createForm.name}
-                      onChange={(e) =>
-                        setCreateForm({ ...createForm, name: e.target.value })
-                      }
-                      placeholder="SIDA Perizinan"
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                      onChange={(e) => {
+                        setCreateForm({ ...createForm, name: e.target.value });
+                        if (createFieldErrors.name) {
+                          setCreateFieldErrors((p) => ({ ...p, name: '' }));
+                        }
+                      }}
+                      placeholder="SIDA Dukcapil Sleman"
+                      className={`w-full px-3 py-2 text-sm rounded-xl border outline-none ${
+                        createFieldErrors.name
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                          : 'border-slate-300 focus:border-[#0A3C75]'
+                      }`}
                     />
+                    {createFieldErrors.name && (
+                      <p className="mt-1 text-[11px] font-medium text-red-600">
+                        {createFieldErrors.name}
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
-                      Deskripsi (Opsional)
-                    </label>
-                    <input
-                      type="text"
-                      value={createForm.description}
-                      onChange={(e) =>
-                        setCreateForm({ ...createForm, description: e.target.value })
-                      }
-                      placeholder="Layanan izin & NIB"
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
-                      Kata Kunci Topik (Opsional)
-                    </label>
-                    <input
-                      type="text"
-                      value={createForm.routing_keywords}
-                      onChange={(e) =>
-                        setCreateForm({
-                          ...createForm,
-                          routing_keywords: e.target.value,
-                        })
-                      }
-                      placeholder="izin, nib, mpp"
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
+                    Deskripsi Layanan (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={createForm.description}
+                    onChange={(e) =>
+                      setCreateForm({ ...createForm, description: e.target.value })
+                    }
+                    placeholder="Layanan informasi KTP-el, Kartu Keluarga, dan Akta Catatan Sipil"
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                  />
                 </div>
+                <p className="text-[10.5px] text-slate-500">
+                  Layanan baru otomatis berjenis <strong>Khusus OPD</strong>. Materinya tetap terisolasi di instansi ini, namun dapat diakses otomatis oleh <strong>Portal Utama (Super Agent)</strong>.
+                </p>
               </div>
             </div>
 
@@ -1029,7 +1139,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
             <div className="sleman-card-header px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-extrabold text-slate-900">Edit Akun Admin</h3>
+                <h3 className="text-sm font-extrabold text-slate-900">Ubah Akun Pengelola</h3>
                 <p className="text-[11.5px] text-slate-500 mt-0.5">
                   Perbarui data akun, kata sandi, dan penugasan Chatbot OPD.
                 </p>
@@ -1045,44 +1155,61 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
 
             <form
               onSubmit={handleSaveEditedAdmin}
+              noValidate
               autoComplete="off"
               className="p-5 space-y-3.5"
             >
               {adminFormError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium">
-                  {adminFormError}
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{adminFormError}</span>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Nama Lengkap *
                   </label>
                   <input
                     type="text"
-                    required
                     value={adminForm.name}
-                    onChange={(e) =>
-                      setAdminForm({ ...adminForm, name: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                    onChange={(e) => {
+                      setAdminForm({ ...adminForm, name: e.target.value });
+                      if (adminFieldErrors.name) setAdminFieldErrors((p) => ({ ...p, name: '' }));
+                    }}
+                    className={`w-full px-3 py-2 text-sm rounded-xl border outline-none ${
+                      adminFieldErrors.name
+                        ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                        : 'border-slate-300 focus:border-[#0A3C75]'
+                    }`}
                   />
+                  {adminFieldErrors.name && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">{adminFieldErrors.name}</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Email Login *
+                    Username Login *
                   </label>
                   <input
-                    type="email"
-                    required
+                    type="text"
                     autoComplete="off"
                     value={adminForm.email}
-                    onChange={(e) =>
-                      setAdminForm({ ...adminForm, email: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                    onChange={(e) => {
+                      setAdminForm({ ...adminForm, email: e.target.value });
+                      if (adminFieldErrors.email) setAdminFieldErrors((p) => ({ ...p, email: '' }));
+                    }}
+                    placeholder="Contoh: admin_diskominfo"
+                    className={`w-full px-3 py-2 text-sm rounded-xl border outline-none ${
+                      adminFieldErrors.email
+                        ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                        : 'border-slate-300 focus:border-[#0A3C75]'
+                    }`}
                   />
+                  {adminFieldErrors.email && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">{adminFieldErrors.email}</p>
+                  )}
                 </div>
               </div>
 
@@ -1100,19 +1227,44 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Reset Kata Sandi (Opsional)
+                    Ubah Kata Sandi (Opsional)
                   </label>
-                  <input
-                    type="password"
-                    minLength={8}
-                    autoComplete="new-password"
-                    value={adminForm.password}
-                    onChange={(e) =>
-                      setAdminForm({ ...adminForm, password: e.target.value })
-                    }
-                    placeholder="Kosongkan jika tidak diubah"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showAdminPw ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={adminForm.password}
+                      onChange={(e) => {
+                        setAdminForm({ ...adminForm, password: e.target.value });
+                        if (adminFieldErrors.password) setAdminFieldErrors((p) => ({ ...p, password: '' }));
+                      }}
+                      placeholder="Kosongkan jika tidak diubah"
+                      className={`w-full pl-3 pr-9 py-2 text-sm rounded-xl border outline-none ${
+                        adminFieldErrors.password
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                          : 'border-slate-300 focus:border-[#0A3C75]'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPw((v) => !v)}
+                      aria-label={
+                        showAdminPw
+                          ? 'Sembunyikan kata sandi'
+                          : 'Lihat kata sandi'
+                      }
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0A3C75] cursor-pointer"
+                    >
+                      {showAdminPw ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {adminFieldErrors.password && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">{adminFieldErrors.password}</p>
+                  )}
                 </div>
               </div>
 
@@ -1195,18 +1347,19 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
 
       {/* Unified Edit Layanan Modal (Chatbot + Pengelola, no extra link) */}
       {editingAgent && (() => {
-        const agentAdmins = isSuperAdmin ? dinasAdminsByAgent.get(editingAgent.id) || [] : [];
+        const agentAdmins = getAdminsForAgent(editingAgent);
         const editingOwnAccount = agentForm.admin_id === currentUser.id;
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
             <form
               onSubmit={handleSaveEditedAgent}
+              noValidate
               autoComplete="off"
               className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
             >
               <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
                 <h3 className="text-sm font-extrabold text-slate-900">
-                  Edit Layanan
+                  Ubah Layanan
                 </h3>
                 <button
                   type="button"
@@ -1219,8 +1372,9 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
 
               <div className="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1">
                 {agentFormError && (
-                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium">
-                    {agentFormError}
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>{agentFormError}</span>
                   </div>
                 )}
 
@@ -1235,13 +1389,20 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                       </label>
                       <input
                         type="text"
-                        required
                         value={agentForm.opd_name}
-                        onChange={(e) =>
-                          setAgentForm({ ...agentForm, opd_name: e.target.value })
-                        }
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                        onChange={(e) => {
+                          setAgentForm({ ...agentForm, opd_name: e.target.value });
+                          if (agentFieldErrors.opd_name) setAgentFieldErrors((p) => ({ ...p, opd_name: '' }));
+                        }}
+                        className={`w-full px-3 py-2 text-sm rounded-xl border outline-none ${
+                          agentFieldErrors.opd_name
+                            ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                            : 'border-slate-300 focus:border-[#0A3C75]'
+                        }`}
                       />
+                      {agentFieldErrors.opd_name && (
+                        <p className="mt-1 text-[11px] font-medium text-red-600">{agentFieldErrors.opd_name}</p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
@@ -1249,56 +1410,46 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                       </label>
                       <input
                         type="text"
-                        required
                         value={agentForm.name}
-                        onChange={(e) =>
-                          setAgentForm({ ...agentForm, name: e.target.value })
-                        }
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                        onChange={(e) => {
+                          setAgentForm({ ...agentForm, name: e.target.value });
+                          if (agentFieldErrors.name) setAgentFieldErrors((p) => ({ ...p, name: '' }));
+                        }}
+                        className={`w-full px-3 py-2 text-sm rounded-xl border outline-none ${
+                          agentFieldErrors.name
+                            ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                            : 'border-slate-300 focus:border-[#0A3C75]'
+                        }`}
                       />
+                      {agentFieldErrors.name && (
+                        <p className="mt-1 text-[11px] font-medium text-red-600">{agentFieldErrors.name}</p>
+                      )}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div className={isSuperAdmin && editingAgent.agent_role !== 'super' ? '' : 'sm:col-span-2'}>
-                      <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
-                        Deskripsi
-                      </label>
-                      <input
-                        type="text"
-                        value={agentForm.description}
-                        onChange={(e) =>
-                          setAgentForm({ ...agentForm, description: e.target.value })
-                        }
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                      />
-                    </div>
-                    {isSuperAdmin && editingAgent.agent_role !== 'super' && (
-                      <div>
-                        <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
-                          Kata Kunci Topik
-                        </label>
-                        <input
-                          type="text"
-                          value={agentForm.routing_keywords}
-                          onChange={(e) =>
-                            setAgentForm({
-                              ...agentForm,
-                              routing_keywords: e.target.value,
-                            })
-                          }
-                          className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                        />
-                      </div>
-                    )}
+                  <div>
+                    <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
+                      Deskripsi Layanan
+                    </label>
+                    <input
+                      type="text"
+                      value={agentForm.description}
+                      onChange={(e) =>
+                        setAgentForm({ ...agentForm, description: e.target.value })
+                      }
+                      placeholder="Ringkasan tugas pokok atau cakupan layanan chatbot ini"
+                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                    />
                   </div>
                 </div>
 
-                {agentAdmins.length > 0 && (
+                {isSuperAdmin && agentAdmins.length > 0 && (
                   <div className="rounded-xl border border-[#CBD8EA] bg-[#F6F9FC] p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-extrabold text-[#0A3C75]">
-                        Akun Pengelola
+                        {editingAgent.agent_role === 'super'
+                          ? 'Akun Super Admin (Melekat pada Portal Utama)'
+                          : 'Akun Pengelola'}
                       </div>
                       {agentAdmins.length > 1 && (
                         <select
@@ -1325,59 +1476,136 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                         </label>
                         <input
                           type="text"
-                          required
                           value={agentForm.admin_name}
-                          onChange={(e) =>
-                            setAgentForm({ ...agentForm, admin_name: e.target.value })
-                          }
-                          className="w-full px-3 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                          onChange={(e) => {
+                            setAgentForm({ ...agentForm, admin_name: e.target.value });
+                            if (agentFieldErrors.admin_name) setAgentFieldErrors((p) => ({ ...p, admin_name: '' }));
+                          }}
+                          className={`w-full px-3 py-2 text-sm bg-white rounded-xl border outline-none ${
+                            agentFieldErrors.admin_name
+                              ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                              : 'border-slate-300 focus:border-[#0A3C75]'
+                          }`}
                         />
+                        {agentFieldErrors.admin_name && (
+                          <p className="mt-1 text-[11px] font-medium text-red-600">{agentFieldErrors.admin_name}</p>
+                        )}
                       </div>
                       <div>
                         <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
-                          Email Aktif *
+                          Username *
                         </label>
                         <input
-                          type="email"
-                          required
+                          type="text"
                           autoComplete="off"
                           value={agentForm.admin_email}
-                          onChange={(e) =>
-                            setAgentForm({ ...agentForm, admin_email: e.target.value })
-                          }
-                          className="w-full px-3 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                          onChange={(e) => {
+                            setAgentForm({ ...agentForm, admin_email: e.target.value });
+                            if (agentFieldErrors.admin_email) setAgentFieldErrors((p) => ({ ...p, admin_email: '' }));
+                          }}
+                          placeholder="Contoh: admin_diskominfo"
+                          className={`w-full px-3 py-2 text-sm bg-white rounded-xl border outline-none ${
+                            agentFieldErrors.admin_email
+                              ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                              : 'border-slate-300 focus:border-[#0A3C75]'
+                          }`}
                         />
+                        {agentFieldErrors.admin_email && (
+                          <p className="mt-1 text-[11px] font-medium text-red-600">{agentFieldErrors.admin_email}</p>
+                        )}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-start">
                       <div>
                         <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
-                          Reset Kata Sandi (Opsional)
+                          Kata Sandi Saat Ini
                         </label>
-                        <input
-                          type="password"
-                          minLength={8}
-                          autoComplete="new-password"
-                          value={agentForm.admin_password}
-                          onChange={(e) =>
-                            setAgentForm({
-                              ...agentForm,
-                              admin_password: e.target.value,
-                            })
-                          }
-                          placeholder="Kosongkan jika tetap"
-                          className="w-full px-3 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                        />
+                        <div className="relative">
+                          <input
+                            type={showCurrentPw ? 'text' : 'password'}
+                            readOnly
+                            value={agentForm.current_admin_password}
+                            placeholder="Belum terbaca — restart server"
+                            className="w-full pl-3 pr-9 py-2 text-sm font-mono bg-slate-100/90 text-slate-800 rounded-xl border border-slate-200 outline-none select-all"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowCurrentPw((v) => !v)}
+                            aria-label={
+                              showCurrentPw
+                                ? 'Sembunyikan kata sandi saat ini'
+                                : 'Lihat kata sandi saat ini'
+                            }
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0A3C75] cursor-pointer"
+                          >
+                            {showCurrentPw ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
                       </div>
 
-                      <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-slate-200 cursor-pointer">
-                        <span className="text-xs font-bold text-slate-700">
-                          Akun aktif
-                        </span>
+                      <div>
+                        <label className="block text-[11.5px] font-bold text-slate-700 mb-1">
+                          Ubah Kata Sandi (Opsional)
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showAgentPw ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            value={agentForm.admin_password}
+                            onChange={(e) => {
+                              setAgentForm({
+                                ...agentForm,
+                                admin_password: e.target.value,
+                              });
+                              if (agentFieldErrors.admin_password) setAgentFieldErrors((p) => ({ ...p, admin_password: '' }));
+                            }}
+                            placeholder="Kosongkan jika tetap"
+                            className={`w-full pl-3 pr-9 py-2 text-sm bg-white rounded-xl border outline-none ${
+                              agentFieldErrors.admin_password
+                                ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                                : 'border-slate-300 focus:border-[#0A3C75]'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAgentPw((v) => !v)}
+                            aria-label={
+                              showAgentPw
+                                ? 'Sembunyikan kata sandi baru'
+                                : 'Lihat kata sandi baru'
+                            }
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0A3C75] cursor-pointer"
+                          >
+                            {showAgentPw ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                        {agentFieldErrors.admin_password && (
+                          <p className="mt-1 text-[11px] font-medium text-red-600">{agentFieldErrors.admin_password}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {isSuperAdmin && !editingOwnAccount && editingAgent.agent_role !== 'super' && (
+                      <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 cursor-pointer">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-700 leading-tight">
+                            Akun Pengelola Aktif
+                          </div>
+                          <div className="text-[10px] text-slate-500 mt-0.5 leading-tight">
+                            Nonaktifkan untuk blokir login akun ini
+                          </div>
+                        </div>
                         <input
                           type="checkbox"
-                          disabled={editingOwnAccount}
                           checked={agentForm.admin_is_active}
                           onChange={(e) =>
                             setAgentForm({
@@ -1385,10 +1613,10 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
                               admin_is_active: e.target.checked,
                             })
                           }
-                          className="w-4 h-4 accent-[#0A3C75] cursor-pointer disabled:opacity-50"
+                          className="w-4 h-4 accent-[#0A3C75] cursor-pointer shrink-0"
                         />
                       </label>
-                    </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1429,9 +1657,9 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({
               </button>
             </div>
             <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Hapus chatbot <strong>{deleteTarget.name}</strong> dan akun pengelolanya?
-              </p>
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 leading-relaxed">
+                Anda akan menghapus layanan <strong>{deleteTarget.name}</strong> secara <strong>permanen</strong>. Tindakan ini ikut menghapus seluruh <strong>dokumen &amp; URL basis pengetahuan, riwayat percakapan, konektor API, serta akun pengelola OPD</strong> yang terhubung dan tidak dapat dibatalkan.
+              </div>
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"

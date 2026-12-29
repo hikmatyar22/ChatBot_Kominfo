@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { DatabaseSync } = require('node:sqlite');
 const { chunkText, tokenize } = require('./rag/chunker');
+const { encryptPassword } = require('./passwordVault');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -159,6 +160,7 @@ function initSchema() {
   // Safe migrations for existing databases
   ensureColumn('users', 'assigned_agent_id', 'TEXT DEFAULT NULL');
   ensureColumn('users', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('users', 'password_enc', "TEXT NOT NULL DEFAULT ''");
   db.exec("UPDATE users SET role = 'super_admin' WHERE role = 'admin'");
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email))');
   ensureColumn('agents', 'agent_role', "TEXT NOT NULL DEFAULT 'specialized'");
@@ -252,24 +254,41 @@ const DEFAULT_DEMO_PASSWORD =
   process.env.SIDA_DEFAULT_ADMIN_PASSWORD || 'Kominfo@2026';
 
 function seedInitialData() {
-  // Default Super Admin account (menggunakan Gmail resmi agar sesuai standar validasi email)
+  // Default Super Admin account (berbasis username resmi Diskominfo)
   const existingAdmin = db
-    .prepare('SELECT id FROM users WHERE lower(email) = ?')
-    .get('superadmin.kominfo.sleman@gmail.com');
+    .prepare(
+      "SELECT id FROM users WHERE role IN ('super_admin', 'admin') LIMIT 1"
+    )
+    .get();
 
   if (!existingAdmin) {
     const hash = bcrypt.hashSync(DEFAULT_DEMO_PASSWORD, 10);
+    const enc = encryptPassword(DEFAULT_DEMO_PASSWORD);
     db.prepare(
-      `INSERT INTO users (id, name, email, password_hash, role, unit, assigned_agent_id, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, NULL, 1)`
+      `INSERT INTO users (id, name, email, password_hash, password_enc, role, unit, assigned_agent_id, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 1)`
     ).run(
       crypto.randomUUID(),
       'Super Admin Diskominfo',
-      'superadmin.kominfo.sleman@gmail.com',
+      'superadmin_sleman',
       hash,
+      enc,
       'super_admin',
       'Dinas Komunikasi dan Informatika Kab. Sleman'
     );
+  }
+
+  // Backfill encrypted password for existing accounts that still use the default password
+  const usersWithoutEnc = db
+    .prepare("SELECT id, password_hash FROM users WHERE password_enc IS NULL OR password_enc = ''")
+    .all();
+  for (const row of usersWithoutEnc) {
+    if (bcrypt.compareSync(DEFAULT_DEMO_PASSWORD, row.password_hash)) {
+      db.prepare('UPDATE users SET password_enc = ? WHERE id = ?').run(
+        encryptPassword(DEFAULT_DEMO_PASSWORD),
+        row.id
+      );
+    }
   }
 
   // Default global settings
@@ -279,6 +298,62 @@ function seedInitialData() {
     if (!row) {
       setGlobalSetting(k, v);
     }
+  }
+
+  // Ensure 1 permanent Portal Utama (Super Agent) exists in backend for slemankab.go.id
+  const existingSuperAgent = db
+    .prepare("SELECT id FROM agents WHERE agent_role = 'super' LIMIT 1")
+    .get();
+  if (!existingSuperAgent) {
+    const superWidget = JSON.stringify({
+      primaryColor: '#0A3C75',
+      headerTitle: 'SIDA Portal Pemkab Sleman',
+      headerSubtitle: 'Asisten Virtual Terpadu Pemerintah Kab. Sleman',
+      avatarText: 'PS',
+      position: 'bottom-right',
+      launcherLabel: 'Tanya SIDA Sleman',
+      quickPrompts: [
+        'Bagaimana jam operasional pelayanan Pemkab Sleman?',
+        'Bagaimana cara mengajukan permohonan informasi PPID?',
+        'Apa saja nomor telepon penting di Kabupaten Sleman?',
+      ],
+    });
+    db.prepare(
+      `INSERT INTO agents (
+        id, slug, name, opd_name, description, status, agent_role, enable_router, routing_keywords,
+        system_prompt, tone, llm_provider, llm_model, temperature, welcome_message, fallback_message,
+        escalation_info, allowed_domains, widget_config_json
+      ) VALUES (
+        'agent-portal-sleman', 'portal-sleman', 'SIDA Portal Pemkab Sleman',
+        'Pemerintah Kabupaten Sleman',
+        'Super Agent utama untuk portal resmi Pemkab Sleman. Mencakup seluruh basis pengetahuan dan otomatis mengambil informasi dari chatbot OPD aktif.',
+        'active', 'super', 1, '',
+        'Anda adalah SIDA, Asisten Virtual Terpadu Pemerintah Kabupaten Sleman. Jawab pertanyaan warga secara akurat, jelas, dan sopan berdasarkan seluruh basis pengetahuan resmi Pemkab dan OPD Kabupaten Sleman.',
+        'ramah', 'local_rag', '', 0.3,
+        'Halo! Saya SIDA, Asisten Virtual Terpadu Pemerintah Kabupaten Sleman. Silakan tanyakan informasi layanan publik dari seluruh perangkat daerah Kabupaten Sleman.',
+        'Mohon maaf, informasi mengenai pertanyaan tersebut belum tersedia di basis pengetahuan Pemerintah Kabupaten Sleman saat ini.',
+        'Diskominfo Kabupaten Sleman: Jl. Parasamya, Beran, Tridadi, Sleman | Telp (0274) 868405 | Email: kominfo@slemankab.go.id',
+        '*', ?
+      )`
+    ).run(superWidget);
+  }
+
+  // Permanently attach Super Admin account(s) to Portal Utama (Super Agent)
+  const portalSuperAgent = db
+    .prepare("SELECT id FROM agents WHERE agent_role = 'super' LIMIT 1")
+    .get();
+  if (portalSuperAgent) {
+    db.prepare(
+      "UPDATE users SET assigned_agent_id = ? WHERE role IN ('super_admin', 'admin') AND (assigned_agent_id IS NULL OR assigned_agent_id != ?)"
+    ).run(portalSuperAgent.id, portalSuperAgent.id);
+  }
+
+  // Skip demo agents/conversations seeding when workspace is intentionally started clean
+  const skipDemoSeed = db
+    .prepare("SELECT value FROM settings WHERE key = 'skip_demo_seed'")
+    .get()?.value;
+  if (skipDemoSeed === '1') {
+    return;
   }
 
   // Seed 3 agents (1 Super Agent + 2 Specialized Agents) if none exist

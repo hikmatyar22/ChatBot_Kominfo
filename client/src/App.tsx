@@ -4,12 +4,9 @@ import {
   AlertCircle,
   AlertTriangle,
   Menu,
-  KeyRound,
   X,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
-import { apiRequest, getToken, setToken, validatePasswordClient } from './api';
+import { apiRequest, getToken, setToken } from './api';
 import type { User, Agent, DashboardOverview } from './types';
 import { Sidebar, type NavRoute } from './components/Sidebar';
 import { LoginPage } from './pages/LoginPage';
@@ -100,17 +97,6 @@ export function App() {
   const [isStudioDirty, setIsStudioDirty] = useState(false);
   const [pendingNav, setPendingNav] = useState<PendingNavigation | null>(null);
 
-  // Change password modal
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [pwForm, setPwForm] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: '',
-  });
-  const [savingPw, setSavingPw] = useState(false);
-  const [showPwFields, setShowPwFields] = useState(false);
-  const [pwError, setPwError] = useState('');
-
   const [toast, setToast] = useState<{
     message: string;
     type: 'success' | 'error';
@@ -184,8 +170,11 @@ export function App() {
       .then((res) => {
         setUser(res.user);
         const superAdmin = res.user.role === 'super_admin' || res.user.role === 'admin';
-        if (!superAdmin && res.user.assigned_agent_id) {
-          setActiveAgentId(res.user.assigned_agent_id);
+        if (!superAdmin) {
+          if (res.user.assigned_agent_id) {
+            setActiveAgentId(res.user.assigned_agent_id);
+          }
+          setRoute((prev) => (prev === 'agents' ? 'dashboard' : prev));
         }
         refreshMissingBadge();
         refreshAgents();
@@ -197,14 +186,16 @@ export function App() {
   }, []);
 
   function applyNavigation(nav: PendingNavigation) {
+    const superAdmin = user?.role === 'super_admin' || user?.role === 'admin';
     setIsStudioDirty(false);
     if (nav.type === 'route') {
-      setRoute(nav.route);
+      const nextRoute = !superAdmin && nav.route === 'agents' ? 'dashboard' : nav.route;
+      setRoute(nextRoute);
       refreshMissingBadge();
     } else if (nav.type === 'studioTab') {
       const targetId = activeAgentId || agents[0]?.id || null;
       if (!targetId) {
-        setRoute('agents');
+        setRoute(superAdmin ? 'agents' : 'dashboard');
         return;
       }
       setActiveAgentId(targetId);
@@ -255,7 +246,7 @@ export function App() {
     setUser(loggedInUser);
     const superAdmin = loggedInUser.role === 'super_admin' || loggedInUser.role === 'admin';
     const current = parseHashLocation();
-    setRoute(current.route);
+    setRoute(!superAdmin && current.route === 'agents' ? 'dashboard' : current.route);
     if (!superAdmin) {
       setActiveAgentId(loggedInUser.assigned_agent_id || null);
     } else if (current.agentId) {
@@ -278,36 +269,29 @@ export function App() {
     window.location.hash = '#/dashboard';
   }
 
-  async function handleChangePassword(e: React.FormEvent) {
-    e.preventDefault();
-    setPwError('');
-    const pwErr = validatePasswordClient(pwForm.newPassword, user?.email || '');
-    if (pwErr) {
-      setPwError(pwErr);
-      return;
+  // Guard: Admin OPD cannot access #/agents directly via URL hash
+  useEffect(() => {
+    if (!user) return;
+    const superAdmin = user.role === 'super_admin' || user.role === 'admin';
+    if (!superAdmin && route === 'agents') {
+      setRoute('dashboard');
     }
-    if (pwForm.newPassword !== pwForm.confirmPassword) {
-      setPwError('Konfirmasi kata sandi baru tidak cocok.');
-      return;
+  }, [user, route]);
+
+  // Auto-logout cleanly when API returns 401 (expired token or deactivated account)
+  useEffect(() => {
+    function handleUnauthorized() {
+      setUser(null);
+      setAgents([]);
+      setActiveAgentId(null);
+      setIsStudioDirty(false);
+      setRoute('dashboard');
+      notify('Sesi Anda telah berakhir. Silakan masuk kembali.', 'error');
     }
-    setSavingPw(true);
-    try {
-      await apiRequest('/api/auth/change-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          currentPassword: pwForm.currentPassword,
-          newPassword: pwForm.newPassword,
-        }),
-      });
-      setShowPasswordModal(false);
-      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      notify('Kata sandi admin berhasil diperbarui!');
-    } catch (err: any) {
-      setPwError(err.message || 'Gagal mengganti kata sandi.');
-    } finally {
-      setSavingPw(false);
-    }
-  }
+    window.addEventListener('sida:unauthorized', handleUnauthorized);
+    return () =>
+      window.removeEventListener('sida:unauthorized', handleUnauthorized);
+  }, []);
 
   if (authChecking) {
     return (
@@ -341,15 +325,6 @@ export function App() {
           requestNavigation({ type: 'studioTab', tab })
         }
         onLogout={handleLogout}
-        onChangePassword={() => {
-          setPwError('');
-          setPwForm({
-            currentPassword: '',
-            newPassword: '',
-            confirmPassword: '',
-          });
-          setShowPasswordModal(true);
-        }}
         openMissingCount={openMissingCount}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -369,7 +344,7 @@ export function App() {
               <Menu className="w-4 h-4" />
             </button>
             <span className="text-xs font-extrabold text-[#0A3C75] tracking-tight">
-              SIDA • Diskominfo Sleman
+              SIDA Sleman — Diskominfo Kab. Sleman
             </span>
           </div>
         </header>
@@ -392,7 +367,7 @@ export function App() {
               />
             )}
 
-            {route === 'agents' && (
+            {route === 'agents' && isSuperAdmin && (
               <AgentsPage
                 currentUser={user}
                 isSuperAdmin={isSuperAdmin}
@@ -405,6 +380,7 @@ export function App() {
                 }
                 onNotify={notify}
                 onAgentsChanged={refreshAgents}
+                onUserUpdated={(updated) => setUser(updated)}
               />
             )}
 
@@ -428,7 +404,10 @@ export function App() {
                   })
                 }
                 onBack={() =>
-                  requestNavigation({ type: 'route', route: 'agents' })
+                  requestNavigation({
+                    type: 'route',
+                    route: isSuperAdmin ? 'agents' : 'dashboard',
+                  })
                 }
                 onNotify={notify}
                 onDirtyChange={setIsStudioDirty}
@@ -445,21 +424,6 @@ export function App() {
             )}
           </div>
         </main>
-
-        {/* Minimal Institutional Footer */}
-        <footer className="border-t border-slate-200/80 bg-white/75 px-4 sm:px-6 lg:px-8 py-3">
-          <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-slate-500">
-            <span>
-              &copy; {new Date().getFullYear()}{' '}
-              <strong className="text-slate-700">
-                Diskominfo Kabupaten Sleman
-              </strong>
-            </span>
-            <span className="text-slate-400">
-              SIDA • Layanan Informasi Publik
-            </span>
-          </div>
-        </footer>
       </div>
 
       {/* Unsaved Changes Guard Modal */}
@@ -513,124 +477,6 @@ export function App() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Change Admin Password Modal */}
-      {showPasswordModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="sleman-card-header px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                  <KeyRound className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-slate-900">
-                    Ganti Kata Sandi Admin
-                  </h3>
-                  <p className="text-[11.5px] text-slate-500">
-                    Akun: {user.email}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPasswordModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-white hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleChangePassword} className="p-5 space-y-3.5">
-              {pwError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium">
-                  {pwError}
-                </div>
-              )}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Kata Sandi Saat Ini *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowPwFields((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0A3C75] hover:underline cursor-pointer"
-                  >
-                    {showPwFields ? (
-                      <>
-                        <EyeOff className="w-3 h-3" /> Sembunyikan
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="w-3 h-3" /> Tampilkan sandi
-                      </>
-                    )}
-                  </button>
-                </div>
-                <input
-                  type={showPwFields ? 'text' : 'password'}
-                  required
-                  value={pwForm.currentPassword}
-                  onChange={(e) =>
-                    setPwForm({ ...pwForm, currentPassword: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Kata Sandi Baru (min. 8 karakter) *
-                </label>
-                <input
-                  type={showPwFields ? 'text' : 'password'}
-                  required
-                  minLength={8}
-                  value={pwForm.newPassword}
-                  onChange={(e) =>
-                    setPwForm({ ...pwForm, newPassword: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
-                />
-                <p className="text-[10.5px] text-slate-500 mt-1">
-                  Wajib huruf besar, huruf kecil, angka, dan simbol (contoh: Kominfo@2026).
-                </p>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Ulangi Kata Sandi Baru *
-                </label>
-                <input
-                  type={showPwFields ? 'text' : 'password'}
-                  required
-                  minLength={8}
-                  value={pwForm.confirmPassword}
-                  onChange={(e) =>
-                    setPwForm({ ...pwForm, confirmPassword: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
-                />
-              </div>
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPasswordModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingPw}
-                  className="px-4 py-2 rounded-xl sleman-btn-primary text-xs font-bold cursor-pointer disabled:opacity-60"
-                >
-                  {savingPw ? 'Menyimpan...' : 'Simpan Kata Sandi'}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

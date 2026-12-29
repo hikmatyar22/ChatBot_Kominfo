@@ -3,9 +3,7 @@ import {
   MessageSquare,
   AlertCircle,
   CheckCircle2,
-  Sparkles,
   Trash2,
-  PlusCircle,
   Search,
   X,
   Clock,
@@ -13,9 +11,14 @@ import {
   Bot,
   Save,
   Inbox,
+  Eye,
+  RotateCcw,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  PenLine,
 } from 'lucide-react';
 import { apiRequest } from '../api';
-import { PageBanner } from '../components/PageBanner';
 import type {
   Agent,
   ConversationItem,
@@ -29,9 +32,10 @@ interface ConversationsPageProps {
   onRefreshBadge: () => void;
 }
 
+const PAGE_SIZE = 8;
+
 function formatDateTimeId(raw?: string): string {
   if (!raw) return '-';
-  // SQLite datetime('now') is UTC "YYYY-MM-DD HH:MM:SS"
   const iso = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return raw;
@@ -98,7 +102,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
   onNotify,
   onRefreshBadge,
 }) => {
-  const subTab = mode;
+  const isLogs = mode === 'logs';
   const [agents, setAgents] = useState<Agent[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -106,19 +110,33 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
   // Conversations state
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [convSearch, setConvSearch] = useState('');
-  const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [convStatusFilter, setConvStatusFilter] = useState<
+    'all' | 'answered' | 'unanswered'
+  >('all');
+  const [convPage, setConvPage] = useState(1);
+
+  // Transcript detail modal
+  const [viewingConv, setViewingConv] = useState<ConversationItem | null>(null);
   const [messages, setMessages] = useState<ChatMessageRecord[]>([]);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
 
   // Missing questions state
   const [missingList, setMissingList] = useState<MissingQuestion[]>([]);
-  const [missingFilter, setMissingFilter] = useState<'all' | 'open' | 'resolved'>('all');
+  const [missingFilter, setMissingFilter] = useState<'all' | 'open' | 'resolved'>(
+    'all'
+  );
   const [missingSearch, setMissingSearch] = useState('');
-  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [missingPage, setMissingPage] = useState(1);
+
+  // Answer modal for missing question
+  const [resolvingItem, setResolvingItem] = useState<MissingQuestion | null>(
+    null
+  );
   const [resolveAnswer, setResolveAnswer] = useState('');
+  const [resolveError, setResolveError] = useState('');
   const [submittingResolve, setSubmittingResolve] = useState(false);
 
-  // Branded Delete Confirmation Modal
+  // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<{
     type: 'conversation' | 'missing';
     id: string;
@@ -126,22 +144,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  async function selectConversation(id: string) {
-    setActiveConvId(id);
-    setLoadingMsgs(true);
-    try {
-      const res = await apiRequest<{ messages: ChatMessageRecord[] }>(
-        `/api/conversations/${id}/messages`
-      );
-      setMessages(res.messages);
-    } catch (err: any) {
-      onNotify(err.message, 'error');
-    } finally {
-      setLoadingMsgs(false);
-    }
-  }
-
-  async function loadAll(preferredConvId?: string | null) {
+  async function loadAll() {
     setLoading(true);
     try {
       const [agRes, convRes, mqRes] = await Promise.all([
@@ -156,20 +159,6 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
       setAgents(agRes.agents);
       setConversations(convRes.conversations);
       setMissingList(mqRes.missingQuestions);
-
-      const candidateId =
-        preferredConvId !== undefined ? preferredConvId : activeConvId;
-      const existsInList =
-        candidateId && convRes.conversations.some((c) => c.id === candidateId);
-
-      if (existsInList && candidateId) {
-        await selectConversation(candidateId);
-      } else if (convRes.conversations.length > 0) {
-        await selectConversation(convRes.conversations[0].id);
-      } else {
-        setActiveConvId(null);
-        setMessages([]);
-      }
     } catch (err: any) {
       onNotify(err.message, 'error');
     } finally {
@@ -178,27 +167,64 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
   }
 
   useEffect(() => {
-    setActiveConvId(null);
-    setMessages([]);
-    loadAll(null);
+    loadAll();
   }, [selectedAgentId]);
 
-  async function handleResolveMissing(mq: MissingQuestion) {
-    if (!resolveAnswer.trim()) return;
+  useEffect(() => {
+    setConvPage(1);
+  }, [convSearch, convStatusFilter, selectedAgentId]);
+
+  useEffect(() => {
+    setMissingPage(1);
+  }, [missingSearch, missingFilter, selectedAgentId]);
+
+  async function openTranscript(conv: ConversationItem) {
+    setViewingConv(conv);
+    setMessages([]);
+    setLoadingMsgs(true);
+    try {
+      const res = await apiRequest<{ messages: ChatMessageRecord[] }>(
+        `/api/conversations/${conv.id}/messages`
+      );
+      setMessages(res.messages);
+    } catch (err: any) {
+      onNotify(err.message, 'error');
+    } finally {
+      setLoadingMsgs(false);
+    }
+  }
+
+  function openResolveModal(mq: MissingQuestion) {
+    setResolvingItem(mq);
+    setResolveAnswer('');
+    setResolveError('');
+  }
+
+  async function handleResolveSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resolvingItem) return;
+    setResolveError('');
+    if (resolveAnswer.trim().length < 10) {
+      setResolveError(
+        'Jawaban resmi wajib diisi minimal 10 karakter agar jelas bagi warga.'
+      );
+      return;
+    }
     setSubmittingResolve(true);
     try {
-      await apiRequest(`/api/missing-questions/${mq.id}/resolve`, {
+      await apiRequest(`/api/missing-questions/${resolvingItem.id}/resolve`, {
         method: 'POST',
         body: JSON.stringify({ answer: resolveAnswer.trim() }),
       });
-      setResolvingId(null);
-      setResolveAnswer('');
       onNotify(
-        `Jawaban resmi berhasil ditambahkan sebagai FAQ ke ${mq.agent_name}!`
+        `Jawaban resmi disimpan ke Tanya Jawab ${resolvingItem.agent_name}.`
       );
+      setResolvingItem(null);
+      setResolveAnswer('');
       await loadAll();
       onRefreshBadge();
     } catch (err: any) {
+      setResolveError(err.message || 'Gagal menyimpan jawaban resmi.');
       onNotify(err.message, 'error');
     } finally {
       setSubmittingResolve(false);
@@ -213,17 +239,18 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
         await apiRequest(`/api/conversations/${deleteTarget.id}`, {
           method: 'DELETE',
         });
-        onNotify('Riwayat sesi percakapan berhasil dihapus.');
-        setDeleteTarget(null);
-        await loadAll(null);
+        if (viewingConv?.id === deleteTarget.id) {
+          setViewingConv(null);
+        }
+        onNotify('Riwayat percakapan berhasil dihapus.');
       } else {
         await apiRequest(`/api/missing-questions/${deleteTarget.id}`, {
           method: 'DELETE',
         });
-        onNotify('Item pertanyaan berhasil dihapus.');
-        setDeleteTarget(null);
-        await loadAll();
+        onNotify('Pertanyaan berhasil dihapus.');
       }
+      setDeleteTarget(null);
+      await loadAll();
       onRefreshBadge();
     } catch (err: any) {
       onNotify(err.message, 'error');
@@ -232,17 +259,39 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
     }
   }
 
-  // Filtering
+  // Filtering: Conversations
+  const hasConvFilter =
+    convSearch.trim() !== '' ||
+    convStatusFilter !== 'all' ||
+    selectedAgentId !== '';
+
   const filteredConvs = conversations.filter((c) => {
     const q = convSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
+    const matchText =
+      !q ||
       c.agent_name.toLowerCase().includes(q) ||
       c.opd_name.toLowerCase().includes(q) ||
       (c.last_question || '').toLowerCase().includes(q) ||
-      (c.visitor_origin || '').toLowerCase().includes(q)
-    );
+      (c.visitor_origin || '').toLowerCase().includes(q);
+    const hasUnanswered = (c.unanswered_count || 0) > 0;
+    const matchStatus =
+      convStatusFilter === 'all' ||
+      (convStatusFilter === 'unanswered' ? hasUnanswered : !hasUnanswered);
+    return matchText && matchStatus;
   });
+
+  const convTotalPages = Math.max(1, Math.ceil(filteredConvs.length / PAGE_SIZE));
+  const safeConvPage = Math.min(convPage, convTotalPages);
+  const paginatedConvs = filteredConvs.slice(
+    (safeConvPage - 1) * PAGE_SIZE,
+    safeConvPage * PAGE_SIZE
+  );
+
+  // Filtering: Missing Questions
+  const hasMissingFilter =
+    missingSearch.trim() !== '' ||
+    missingFilter !== 'all' ||
+    selectedAgentId !== '';
 
   const filteredMissing = missingList.filter((m) => {
     const matchStatus = missingFilter === 'all' || m.status === missingFilter;
@@ -255,26 +304,52 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
     return matchStatus && matchText;
   });
 
+  const missingTotalPages = Math.max(
+    1,
+    Math.ceil(filteredMissing.length / PAGE_SIZE)
+  );
+  const safeMissingPage = Math.min(missingPage, missingTotalPages);
+  const paginatedMissing = filteredMissing.slice(
+    (safeMissingPage - 1) * PAGE_SIZE,
+    safeMissingPage * PAGE_SIZE
+  );
+
   const openCount = missingList.filter((m) => m.status === 'open').length;
-  const resolvedCount = missingList.filter((m) => m.status === 'resolved').length;
-  const activeConv = conversations.find((c) => c.id === activeConvId) || null;
 
   return (
     <div className="space-y-5">
-      <PageBanner
-        titlePrefix={subTab === 'logs' ? 'Riwayat' : 'Evaluasi &'}
-        titleHighlight={subTab === 'logs' ? 'Percakapan Warga' : 'FAQ Resmi AI'}
-        subtitle={
-          subTab === 'logs'
-            ? 'Pantau seluruh sesi percakapan warga beserta tingkat kecocokan dan sumber dokumen yang digunakan chatbot.'
-            : 'Tinjau pertanyaan warga yang belum ditemukan di dokumen dan ubah menjadi FAQ resmi dalam 1 klik.'
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Formal Diskominfo Masthead */}
+      <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-[#072B56] via-[#0A3C75] to-[#124C8E] text-white shadow-[0_4px_18px_rgba(10,60,117,0.16)] border border-[#0A3C75]">
+        <div className="h-[3px] w-full bg-gradient-to-r from-[#D4A64A] via-[#E6C574] to-[#D4A64A]/60" />
+        <div className="px-5 py-4 sm:px-6 sm:py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-white/12 border border-white/20 text-white flex items-center justify-center shrink-0">
+              {isLogs ? (
+                <MessageSquare className="w-5 h-5" />
+              ) : (
+                <AlertCircle className="w-5 h-5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-sky-200/90">
+                Pemantauan Layanan Informasi Publik
+              </div>
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white mt-0.5">
+                {isLogs ? 'Riwayat Percakapan' : 'Evaluasi & Tanya Jawab'}
+              </h1>
+              <p className="text-xs sm:text-[13px] text-sky-100/85 mt-0.5">
+                {isLogs
+                  ? 'Daftar percakapan warga dengan chatbot. Klik tombol Lihat untuk membaca isi percakapan lengkap.'
+                  : 'Daftar pertanyaan warga yang belum bisa dijawab chatbot. Klik Jawab untuk menambahkannya ke basis pengetahuan.'}
+              </p>
+            </div>
+          </div>
+
+          {agents.length > 1 && (
             <select
               value={selectedAgentId}
               onChange={(e) => setSelectedAgentId(e.target.value)}
-              className="px-3.5 py-2.5 text-xs font-bold bg-white rounded-xl border border-[#CBD8EA] text-slate-700 outline-none focus:border-[#0A3C75]"
+              className="px-3.5 py-2 text-xs font-bold bg-white rounded-lg border border-white/20 text-[#0A3C75] outline-none shadow-2xs self-start md:self-auto shrink-0"
             >
               <option value="">Semua Chatbot OPD</option>
               {agents.map((a) => (
@@ -283,206 +358,471 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                 </option>
               ))}
             </select>
-          </div>
-        }
-      />
+          )}
+        </div>
+      </div>
 
-      {/* TAB 1: RIWAYAT PERCAKAPAN */}
-      {subTab === 'logs' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left: Session List (4 cols) */}
-          <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden h-[620px] flex flex-col">
-            <div className="sleman-card-header px-4 py-3.5 border-b border-slate-200/90 space-y-2.5 shrink-0">
-              <div className="flex items-center justify-between gap-2">
+      {/* VIEW 1: RIWAYAT PERCAKAPAN (1 Kartu Tabel Bersih + Modal Detail) */}
+      {isLogs ? (
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
+          <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
+                <MessageSquare className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                    <MessageSquare className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="text-xs font-bold text-slate-900">
-                    Daftar Sesi Warga
+                  <h2 className="text-sm font-bold text-slate-900 truncate">
+                    Daftar Sesi Percakapan Warga
+                  </h2>
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[#0A3C75] shrink-0 tabular-nums">
+                    {filteredConvs.length}
                   </span>
                 </div>
-                <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#CBD8EA] text-[#0A3C75]">
-                  {filteredConvs.length} sesi
-                </span>
+                <p className="text-[11.5px] text-slate-500 truncate">
+                  Klik ikon mata untuk membaca detail tanya-jawab dan sumber dokumennya
+                </p>
               </div>
+            </div>
 
-              <div className="relative">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:flex-initial sm:w-64">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={convSearch}
                   onChange={(e) => setConvSearch(e.target.value)}
-                  placeholder="Cari pertanyaan atau asal halaman..."
-                  className="w-full pl-8 pr-8 py-1.5 text-xs bg-white rounded-xl border border-[#CBD8EA] focus:border-[#0A3C75] outline-none"
+                  placeholder="Cari pertanyaan atau chatbot..."
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-white rounded-lg border border-[#CBD8EA] focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
                 />
-                {convSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setConvSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
               </div>
-            </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-              {loading ? (
-                <div className="p-8 text-center text-xs text-slate-500">
-                  Memuat riwayat percakapan...
-                </div>
-              ) : filteredConvs.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center p-8 text-center">
-                  <div className="w-11 h-11 rounded-2xl bg-[#EEF4FB] border border-slate-200/90 text-[#0A3C75] flex items-center justify-center mb-3">
-                    <Inbox className="w-5 h-5" />
-                  </div>
-                  <p className="text-xs font-bold text-slate-700">
-                    Belum ada riwayat percakapan
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-1 max-w-[220px]">
-                    Interaksi warga dari widget website OPD atau uji coba Studio akan otomatis muncul di sini.
-                  </p>
-                </div>
-              ) : (
-                filteredConvs.map((c) => {
-                  const isActive = activeConvId === c.id;
-                  const hasUnanswered = (c.unanswered_count || 0) > 0;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => selectConversation(c.id)}
-                      className={`w-full text-left p-4 transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[#EEF4FB] border-l-[4px] border-l-[#0A3C75]'
-                          : 'hover:bg-[#F6F9FC] border-l-[4px] border-l-transparent'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900 truncate">
-                          {c.agent_name}
-                        </span>
-                        {hasUnanswered ? (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F6F9FC] text-[#0A3C75] border border-[#CBD8EA] shrink-0">
-                            {c.unanswered_count} belum terjawab
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-semibold text-slate-400 shrink-0">
-                            {c.message_count} pesan
-                          </span>
-                        )}
-                      </div>
+              <select
+                value={convStatusFilter}
+                onChange={(e) => setConvStatusFilter(e.target.value as any)}
+                className="px-3 py-2 text-xs bg-white rounded-lg border border-[#CBD8EA] text-slate-700 font-semibold focus:border-[#0A3C75] outline-none"
+              >
+                <option value="all">Semua Status</option>
+                <option value="answered">Terjawab</option>
+                <option value="unanswered">Ada Belum Terjawab</option>
+              </select>
 
-                      <p className="text-xs text-slate-600 line-clamp-2 mt-1 leading-relaxed">
-                        {c.last_question || '(Sesi baru dimulai)'}
-                      </p>
-
-                      <div className="mt-2 flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
-                        <span className="inline-flex items-center gap-1 truncate">
-                          <Globe className="w-3 h-3 shrink-0" />
-                          <span className="truncate">{c.visitor_origin}</span>
-                        </span>
-                        <span className="shrink-0">
-                          {formatDateTimeId(c.updated_at)}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
+              <button
+                type="button"
+                disabled={!hasConvFilter}
+                onClick={() => {
+                  setConvSearch('');
+                  setConvStatusFilter('all');
+                  setSelectedAgentId('');
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold shrink-0 transition-colors ${
+                  hasConvFilter
+                    ? 'bg-white border-[#0A3C75] text-[#0A3C75] hover:bg-[#EEF4FB] cursor-pointer'
+                    : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Atur Ulang
+              </button>
             </div>
           </div>
 
-          {/* Right: Formatted Message Transcript (8 cols) */}
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden h-[620px] flex flex-col">
-            <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/90 flex items-center justify-between gap-3 shrink-0">
-              {activeConv ? (
-                <>
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
-                      <Bot className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center flex-wrap gap-2">
-                        <h3 className="text-sm font-bold text-slate-900 truncate">
-                          {activeConv.agent_name}
-                        </h3>
-                        <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-white border border-[#CBD8EA] text-[#0A3C75]">
-                          {activeConv.message_count} pesan
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 flex items-center flex-wrap gap-2 mt-0.5">
-                        <span className="truncate">{activeConv.opd_name}</span>
-                        <span className="text-slate-300">•</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Globe className="w-3 h-3" />
-                          {activeConv.visitor_origin}
-                        </span>
-                        <span className="text-slate-300">•</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          {formatDateTimeId(activeConv.updated_at)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+          {loading ? (
+            <div className="p-10 text-center text-sm text-slate-400">
+              Memuat riwayat percakapan...
+            </div>
+          ) : filteredConvs.length === 0 ? (
+            <div className="p-12 text-center">
+              <div className="w-12 h-12 rounded-xl bg-[#EEF4FB] border border-[#D4E1F0] text-[#0A3C75] flex items-center justify-center mx-auto mb-3">
+                <Inbox className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-bold text-slate-800">
+                Belum Ada Riwayat Percakapan
+              </p>
+              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                Percakapan warga dari widget website OPD maupun uji coba akan tampil otomatis di sini.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-[#F8FAFD]">
+                      <th className="py-3 pl-5 pr-3">Pertanyaan &amp; Layanan</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-3">Waktu</th>
+                      <th className="py-3 pl-3 pr-5 text-right">Tindakan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {paginatedConvs.map((c) => {
+                      const hasUnanswered = (c.unanswered_count || 0) > 0;
+                      return (
+                        <tr
+                          key={c.id}
+                          className="hover:bg-[#F8FBFF] transition-colors"
+                        >
+                          <td className="py-3.5 pl-5 pr-3 max-w-md">
+                            <button
+                              type="button"
+                              onClick={() => openTranscript(c)}
+                              className="text-left group cursor-pointer block w-full"
+                            >
+                              <div className="font-bold text-slate-900 group-hover:text-[#0A3C75] text-[13.5px] line-clamp-1 transition-colors">
+                                {c.last_question || '(Sesi percakapan baru)'}
+                              </div>
+                              <div className="mt-1 flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                                <span className="font-semibold text-[#0A3C75]">
+                                  {c.agent_name}
+                                </span>
+                                <span className="text-slate-300">•</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Globe className="w-3 h-3" />
+                                  {c.visitor_origin}
+                                </span>
+                                <span className="text-slate-300">•</span>
+                                <span>{c.message_count} pesan</span>
+                              </div>
+                            </button>
+                          </td>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDeleteTarget({
-                        type: 'conversation',
-                        id: activeConv.id,
-                        label: `sesi percakapan pada ${activeConv.agent_name}`,
-                      })
-                    }
-                    title="Hapus sesi percakapan ini"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-[#F6F9FC] text-slate-600 text-xs font-bold shrink-0 cursor-pointer transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Hapus Sesi
-                  </button>
-                </>
-              ) : (
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                    <MessageSquare className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">
-                      Transkrip Percakapan &amp; Sumber Jawaban
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Pilih salah satu sesi warga di sebelah kiri untuk membaca isi percakapan.
-                    </p>
+                          <td className="py-3.5 px-3 whitespace-nowrap">
+                            {hasUnanswered ? (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                                <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                                {c.unanswered_count} Belum Terjawab
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                Terjawab
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="py-3.5 px-3 whitespace-nowrap text-xs text-slate-500">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5 text-slate-400" />
+                              {formatDateTimeId(c.updated_at)}
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openTranscript(c)}
+                                title="Lihat isi percakapan"
+                                aria-label="Lihat isi percakapan"
+                                className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-[#0A3C75] hover:bg-[#082F5E] text-white shadow-xs transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-4 h-4" strokeWidth={2.2} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDeleteTarget({
+                                    type: 'conversation',
+                                    id: c.id,
+                                    label: `sesi percakapan pada ${c.agent_name}`,
+                                  })
+                                }
+                                title="Hapus sesi percakapan"
+                                aria-label="Hapus sesi percakapan"
+                                className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white shadow-xs transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" strokeWidth={2.2} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {convTotalPages > 1 && (
+                <div className="px-5 py-3 border-t border-slate-100 bg-[#F8FAFD] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-500">
+                    Halaman <strong className="text-slate-800">{safeConvPage}</strong> dari{' '}
+                    <strong className="text-slate-800">{convTotalPages}</strong> ({filteredConvs.length} sesi)
+                  </span>
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeConvPage <= 1}
+                      onClick={() => setConvPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      Sebelumnya
+                    </button>
+                    <button
+                      type="button"
+                      disabled={safeConvPage >= convTotalPages}
+                      onClick={() =>
+                        setConvPage((p) => Math.min(convTotalPages, p + 1))
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                    >
+                      Berikutnya
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               )}
+            </>
+          )}
+        </div>
+      ) : (
+        /* VIEW 2: EVALUASI & TANYA JAWAB (1 Kartu Tabel Bersih + Modal Jawab) */
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
+          <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
+                <AlertCircle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 truncate">
+                    Daftar Pertanyaan Belum Terjawab
+                  </h2>
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[#0A3C75] shrink-0 tabular-nums">
+                    {openCount} perlu dijawab
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-slate-500 truncate">
+                  Klik tombol Jawab agar chatbot langsung mempelajari jawaban resminya
+                </p>
+              </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-4 bg-slate-50/60 space-y-4">
-              {!activeConv ? (
-                <div className="h-full flex flex-col items-center justify-center text-center px-6">
-                  <div className="w-12 h-12 rounded-2xl bg-[#EEF4FB] border border-slate-200/90 text-[#0A3C75] flex items-center justify-center mb-3">
-                    <MessageSquare className="w-5 h-5" />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:flex-initial sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={missingSearch}
+                  onChange={(e) => setMissingSearch(e.target.value)}
+                  placeholder="Cari pertanyaan atau chatbot..."
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-white rounded-lg border border-[#CBD8EA] focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
+                />
+              </div>
+
+              <select
+                value={missingFilter}
+                onChange={(e) => setMissingFilter(e.target.value as any)}
+                className="px-3 py-2 text-xs bg-white rounded-lg border border-[#CBD8EA] text-slate-700 font-semibold focus:border-[#0A3C75] outline-none"
+              >
+                <option value="all">Semua Status</option>
+                <option value="open">Perlu Jawaban</option>
+                <option value="resolved">Sudah Dijawab</option>
+              </select>
+
+              <button
+                type="button"
+                disabled={!hasMissingFilter}
+                onClick={() => {
+                  setMissingSearch('');
+                  setMissingFilter('all');
+                  setSelectedAgentId('');
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold shrink-0 transition-colors ${
+                  hasMissingFilter
+                    ? 'bg-white border-[#0A3C75] text-[#0A3C75] hover:bg-[#EEF4FB] cursor-pointer'
+                    : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Atur Ulang
+              </button>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="p-10 text-center text-sm text-slate-400">
+              Memuat daftar pertanyaan...
+            </div>
+          ) : filteredMissing.length === 0 ? (
+            <div className="p-12 text-center">
+              <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center mx-auto mb-3">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-bold text-slate-800">
+                Tidak Ada Pertanyaan yang Menunggu Jawaban
+              </p>
+              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                Semua pertanyaan warga sudah terjawab dengan baik atau belum ada data yang cocok dengan filter.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-[#F8FAFD]">
+                      <th className="py-3 pl-5 pr-3">Pertanyaan Warga</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-3">Waktu</th>
+                      <th className="py-3 pl-3 pr-5 text-right">Tindakan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {paginatedMissing.map((mq) => (
+                      <tr
+                        key={mq.id}
+                        className="hover:bg-[#F8FBFF] transition-colors"
+                      >
+                        <td className="py-3.5 pl-5 pr-3 max-w-md">
+                          <div className="font-bold text-slate-900 text-[13.5px] leading-snug">
+                            &ldquo;{mq.question}&rdquo;
+                          </div>
+                          <div className="mt-1 flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                            <span className="font-semibold text-[#0A3C75]">
+                              {mq.agent_name}
+                            </span>
+                            <span className="text-slate-300">•</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Globe className="w-3 h-3" />
+                              {mq.visitor_origin}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-3 whitespace-nowrap">
+                          {mq.status === 'open' ? (
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                              <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                              Perlu Jawaban
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              Sudah Dijawab
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-3 whitespace-nowrap text-xs text-slate-500">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-slate-400" />
+                            {formatDateTimeId(mq.created_at)}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {mq.status === 'open' && (
+                              <button
+                                type="button"
+                                onClick={() => openResolveModal(mq)}
+                                className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg sleman-btn-primary text-xs font-bold cursor-pointer"
+                              >
+                                <PenLine className="w-3.5 h-3.5" />
+                                Jawab
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDeleteTarget({
+                                  type: 'missing',
+                                  id: mq.id,
+                                  label: `"${mq.question.slice(0, 60)}"`,
+                                })
+                              }
+                              title="Hapus pertanyaan"
+                              aria-label="Hapus pertanyaan"
+                              className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white shadow-xs transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" strokeWidth={2.2} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {missingTotalPages > 1 && (
+                <div className="px-5 py-3 border-t border-slate-100 bg-[#F8FAFD] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-500">
+                    Halaman <strong className="text-slate-800">{safeMissingPage}</strong> dari{' '}
+                    <strong className="text-slate-800">{missingTotalPages}</strong> ({filteredMissing.length} pertanyaan)
+                  </span>
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeMissingPage <= 1}
+                      onClick={() => setMissingPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      Sebelumnya
+                    </button>
+                    <button
+                      type="button"
+                      disabled={safeMissingPage >= missingTotalPages}
+                      onClick={() =>
+                        setMissingPage((p) => Math.min(missingTotalPages, p + 1))
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                    >
+                      Berikutnya
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <p className="text-sm font-bold text-slate-700">
-                    Belum Ada Sesi Dipilih
-                  </p>
-                  <p className="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">
-                    Klik salah satu sesi percakapan di panel kiri untuk melihat pertanyaan warga, jawaban AI, tingkat kecocokan, dan sumber dokumennya.
-                  </p>
                 </div>
-              ) : loadingMsgs ? (
-                <div className="py-20 text-center text-xs text-slate-500">
-                  Memuat transkrip percakapan...
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Modal Detail Transkrip Percakapan */}
+      {viewingConv && (
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="sleman-card-header px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
+                  <Bot className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold text-slate-900 truncate">
+                    {viewingConv.agent_name}
+                  </h3>
+                  <div className="text-[11.5px] text-slate-500 flex items-center flex-wrap gap-1.5 mt-0.5">
+                    <span>{viewingConv.visitor_origin}</span>
+                    <span>•</span>
+                    <span>{formatDateTimeId(viewingConv.updated_at)}</span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingConv(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-white hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 bg-[#F8FAFD] space-y-4">
+              {loadingMsgs ? (
+                <div className="py-12 text-center text-xs text-slate-500">
+                  Memuat isi percakapan...
+                </div>
+              ) : messages.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-500">
+                  Tidak ada pesan pada sesi ini.
                 </div>
               ) : (
                 messages.map((m) => {
                   const isUser = m.role === 'user';
-                  const pct = Math.round((m.confidence || 0) * 100);
                   return (
                     <div
                       key={m.id}
@@ -490,12 +830,8 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                         isUser ? 'items-end' : 'items-start'
                       }`}
                     >
-                      <div
-                        className={`text-[10.5px] font-semibold mb-1 px-1 ${
-                          isUser ? 'text-slate-400' : 'text-slate-500'
-                        }`}
-                      >
-                        {isUser ? 'Warga' : activeConv.agent_name} •{' '}
+                      <div className="text-[10.5px] font-semibold text-slate-400 mb-1 px-1">
+                        {isUser ? 'Warga' : viewingConv.agent_name} •{' '}
                         {formatTimeShort(m.created_at)}
                       </div>
 
@@ -503,41 +839,31 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                         className={`max-w-[85%] rounded-2xl px-4 py-3 text-[13px] leading-relaxed shadow-2xs ${
                           isUser
                             ? 'bg-[#0A3C75] text-white rounded-br-sm'
-                            : 'bg-white border border-slate-200/90 text-slate-800 rounded-bl-sm'
+                            : 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm'
                         }`}
                       >
                         <div>{renderFormattedText(m.content)}</div>
 
                         {!isUser && (
-                          <div className="mt-2.5 pt-2 border-t border-dashed border-slate-200 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                          <div className="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[11px]">
                             {m.answered ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EEF4FB] text-[#0A3C75] border border-[#CBD8EA] font-bold">
-                                <CheckCircle2 className="w-3 h-3" />
-                                Terjawab {pct > 0 ? `• ${pct}%` : ''}
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                Terjawab
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F6F9FC] text-[#0A3C75] border border-[#CBD8EA] font-bold">
-                                <AlertCircle className="w-3 h-3" />
-                                Belum Ditemukan di Dokumen
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                                <AlertCircle className="w-3 h-3 text-amber-600" />
+                                Belum Terjawab
                               </span>
                             )}
 
-                            {m.latency_ms > 0 && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium">
-                                <Clock className="w-2.5 h-2.5" />
-                                {m.latency_ms} ms
+                            {m.citations && m.citations.length > 0 && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EEF4FB] text-[#0A3C75] border border-[#CBD8EA] font-medium">
+                                <BookOpen className="w-3 h-3" />
+                                Sumber: {m.citations.map((c) => c.title).join(', ')}
                               </span>
                             )}
-
-                            {m.citations?.map((c, idx) => (
-                              <span
-                                key={idx}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EEF4FB] text-[#0A3C75] border border-slate-200/90 font-medium"
-                              >
-                                <Sparkles className="w-2.5 h-2.5" />
-                                {c.title}
-                              </span>
-                            ))}
                           </div>
                         )}
                       </div>
@@ -546,226 +872,122 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                 })
               )}
             </div>
-          </div>
-        </div>
-      ) : (
-        /* TAB 2: PERTANYAAN BELUM TERJAWAB */
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden">
-          <div className="sleman-card-header px-5 py-4 border-b border-slate-200/90 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
-                  <AlertCircle className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Daftar Pertanyaan Belum Terjawab ({filteredMissing.length})
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Lengkapi jawaban resmi untuk pertanyaan warga yang belum ada di dokumen agar chatbot langsung mempelajarinya.
-                  </p>
-                </div>
-              </div>
-            </div>
 
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-              <div className="relative flex-1 max-w-sm">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={missingSearch}
-                  onChange={(e) => setMissingSearch(e.target.value)}
-                  placeholder="Cari pertanyaan warga atau nama chatbot..."
-                  className="w-full pl-8 pr-8 py-1.5 text-xs bg-white rounded-xl border border-[#CBD8EA] focus:border-[#0A3C75] outline-none"
-                />
-                {missingSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setMissingSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="inline-flex bg-white p-1 rounded-xl border border-slate-200/90 gap-1 self-start md:self-auto">
-                {(
-                  [
-                    { id: 'all', label: `Semua (${missingList.length})` },
-                    { id: 'open', label: `Perlu Jawaban (${openCount})` },
-                    { id: 'resolved', label: `Sudah Jadi FAQ (${resolvedCount})` },
-                  ] as const
-                ).map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setMissingFilter(f.id)}
-                    className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                      missingFilter === f.id
-                        ? 'bg-[#0A3C75] text-white'
-                        : 'text-slate-600 hover:bg-[#EEF4FB]'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+            <div className="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewingConv(null)}
+                className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Tutup
+              </button>
             </div>
           </div>
-
-          {loading ? (
-            <div className="p-10 text-center text-xs text-slate-500">
-              Memuat daftar pertanyaan...
-            </div>
-          ) : filteredMissing.length === 0 ? (
-            <div className="p-12 text-center space-y-2">
-              <div className="w-11 h-11 rounded-2xl bg-[#EEF4FB] border border-slate-200 text-[#0A3C75] flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <p className="text-sm font-bold text-slate-700">
-                Tidak ada pertanyaan pada kategori ini
-              </p>
-              <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Semua pertanyaan warga sudah terjawab dengan baik atau belum ada data yang cocok dengan filter pencarian.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {filteredMissing.map((mq) => (
-                <div
-                  key={mq.id}
-                  className="p-5 hover:bg-[#F6F9FC] transition-colors space-y-3"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center flex-wrap gap-2">
-                        {mq.status === 'open' ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F6F9FC] text-[#0A3C75] border border-[#CBD8EA]">
-                            <AlertCircle className="w-3 h-3 text-[#0A3C75]" />
-                            Perlu Jawaban
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF4FB] text-[#0A3C75] border border-[#CBD8EA]">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Sudah Jadi FAQ
-                          </span>
-                        )}
-                        <span className="text-xs font-bold text-[#0A3C75]">
-                          {mq.agent_name}
-                        </span>
-                        <span className="text-[11px] text-slate-400">
-                          • {formatDateTimeId(mq.created_at)}
-                        </span>
-                      </div>
-
-                      <div className="mt-2.5 px-3.5 py-2.5 rounded-xl bg-[#F6F9FC] border border-slate-200/90 text-sm font-bold text-slate-900">
-                        &ldquo;{mq.question}&rdquo;
-                      </div>
-
-                      <div className="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1.5">
-                        <Globe className="w-3 h-3" />
-                        <span>Asal halaman: {mq.visitor_origin}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {mq.status === 'open' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResolvingId(resolvingId === mq.id ? null : mq.id);
-                            setResolveAnswer('');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl sleman-btn-primary text-xs font-bold cursor-pointer"
-                        >
-                          <PlusCircle className="w-3.5 h-3.5" />
-                          {resolvingId === mq.id ? 'Tutup Form' : 'Jadikan FAQ'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDeleteTarget({
-                            type: 'missing',
-                            id: mq.id,
-                            label: `"${mq.question.slice(0, 60)}"`,
-                          })
-                        }
-                        title="Hapus pertanyaan ini"
-                        className="p-2 rounded-xl border border-slate-200 bg-white text-slate-400 hover:text-slate-600 hover:border-slate-300 hover:bg-[#F6F9FC] cursor-pointer transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {resolvingId === mq.id && (
-                    <div className="p-4 rounded-xl bg-[#F6F9FC] border border-[#CBD8EA] space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-xs font-bold text-[#0A3C75]">
-                          Tulis Jawaban Resmi untuk {mq.agent_name}
-                        </label>
-                        <span className="text-[11px] text-slate-500">
-                          {resolveAnswer.trim().length} karakter
-                        </span>
-                      </div>
-                      <textarea
-                        rows={3}
-                        value={resolveAnswer}
-                        onChange={(e) => setResolveAnswer(e.target.value)}
-                        placeholder="Tuliskan jawaban resmi OPD secara jelas. Setelah disimpan, chatbot akan langsung bisa menjawab pertanyaan ini."
-                        className="w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
-                      />
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setResolvingId(null)}
-                          className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                        >
-                          Batal
-                        </button>
-                        <button
-                          type="button"
-                          disabled={submittingResolve || !resolveAnswer.trim()}
-                          onClick={() => handleResolveMissing(mq)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-50 cursor-pointer"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          {submittingResolve
-                            ? 'Menyimpan...'
-                            : 'Simpan sebagai FAQ Resmi'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
-      {/* Branded Delete Confirmation Modal */}
+      {/* Modal Tambah Jawaban Resmi */}
+      {resolvingItem && (
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <form
+            onSubmit={handleResolveSubmit}
+            noValidate
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden"
+          >
+            <div className="sleman-card-header px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Tambah Jawaban Resmi
+                </h3>
+                <p className="text-[11.5px] text-slate-500 mt-0.5">
+                  Jawaban otomatis tersimpan ke basis pengetahuan {resolvingItem.agent_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResolvingItem(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-white hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="p-3.5 rounded-xl bg-[#F6F9FC] border border-[#CBD8EA]">
+                <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#0A3C75]">
+                  Pertanyaan Warga
+                </div>
+                <p className="text-sm font-bold text-slate-900 mt-1">
+                  &ldquo;{resolvingItem.question}&rdquo;
+                </p>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-slate-700">
+                    Jawaban Resmi Instansi *
+                  </label>
+                  <span
+                    className={`text-[11px] font-medium ${
+                      resolveError ? 'text-red-600' : 'text-slate-500'
+                    }`}
+                  >
+                    {resolveAnswer.trim().length} karakter (min. 10)
+                  </span>
+                </div>
+                <textarea
+                  rows={4}
+                  value={resolveAnswer}
+                  onChange={(e) => {
+                    setResolveAnswer(e.target.value);
+                    if (resolveError) setResolveError('');
+                  }}
+                  placeholder="Tuliskan jawaban resmi yang jelas dan mudah dipahami warga..."
+                  className={`w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border outline-none ${
+                    resolveError
+                      ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+                      : 'border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15'
+                  }`}
+                />
+                {resolveError && (
+                  <p className="mt-1 text-[11px] font-medium text-red-600">
+                    {resolveError}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-[#F8FAFD] flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResolvingItem(null)}
+                className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={submittingResolve}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg sleman-btn-primary text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {submittingResolve ? 'Menyimpan...' : 'Simpan Jawaban'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-300 shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
             <div className="px-5 py-4 bg-[#F6F9FC] border-b border-slate-200 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#EEF4FB] text-slate-600 flex items-center justify-center shrink-0">
-                  <Trash2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-slate-900">
-                    {deleteTarget.type === 'conversation'
-                      ? 'Hapus Sesi Percakapan?'
-                      : 'Hapus Item Pertanyaan?'}
-                  </h3>
-                  <p className="text-[11.5px] text-slate-600">
-                    Data yang dihapus tidak dapat dikembalikan.
-                  </p>
-                </div>
-              </div>
+              <h3 className="text-sm font-extrabold text-slate-900">
+                {deleteTarget.type === 'conversation'
+                  ? 'Hapus Riwayat Percakapan'
+                  : 'Hapus Pertanyaan'}
+              </h3>
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
@@ -776,14 +998,14 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
             </div>
             <div className="p-5 space-y-4">
               <p className="text-xs text-slate-700 leading-relaxed">
-                Anda yakin ingin menghapus <strong>{deleteTarget.label}</strong>?
+                Anda yakin ingin menghapus <strong>{deleteTarget.label}</strong>? Data yang dihapus tidak dapat dikembalikan.
               </p>
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   disabled={deleting}
                   onClick={() => setDeleteTarget(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
                 >
                   Batal
                 </button>
@@ -791,7 +1013,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                   type="button"
                   disabled={deleting}
                   onClick={confirmDelete}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3C75] hover:bg-[#082F5E] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   {deleting ? 'Menghapus...' : 'Ya, Hapus'}

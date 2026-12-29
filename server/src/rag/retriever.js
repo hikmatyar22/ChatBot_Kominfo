@@ -55,20 +55,9 @@ function expandTermList(uniqueTerms) {
 }
 
 /**
- * Retrieves top-K relevant knowledge chunks STRICTLY isolated to a single agent_id.
- * Uses BM25 + token coverage + phrase/substring boost so Indonesian queries match accurately.
+ * Shared IDF-weighted BM25 + heading boost + Indonesian synonym scorer for a list of chunk rows.
  */
-function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 } = {}) {
-  const rows = db
-    .prepare(
-      `SELECT kc.id, kc.source_id, kc.content, kc.tokens_json,
-              ks.title AS source_title, ks.type AS source_type, ks.source_url
-       FROM knowledge_chunks kc
-       JOIN knowledge_sources ks ON ks.id = kc.source_id
-       WHERE kc.agent_id = ? AND ks.status = 'indexed'`
-    )
-    .all(agentId);
-
+function scoreChunkRows(rows, query, { topK = 4, minScore = 0.25 } = {}) {
   if (!rows.length) {
     return [];
   }
@@ -95,7 +84,7 @@ function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 
       tokens,
       freq,
       len: Math.max(tokens.length, 1),
-      lowerContent: `${r.source_title || ''} ${r.content || ''}`.toLowerCase(),
+      lowerContent: `${r.source_title || ''} ${r.agent_opd_name || ''} ${r.content || ''}`.toLowerCase(),
     };
   });
 
@@ -117,8 +106,6 @@ function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 
   const k1 = 1.5;
   const b = 0.75;
 
-  // Precompute IDF for every weighted term so rare specific words (e.g. "visi", "syarat")
-  // naturally outweigh generic repeated words (e.g. "ti", "umy", "sleman")
   const idfMap = new Map();
   let totalOriginalIdf = 0;
   for (const [term, weight] of weightedTerms.entries()) {
@@ -145,7 +132,6 @@ function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 
           if (weight === 1.0) {
             matchedOriginal += 1;
             matchedIdfSum += idf;
-            // Boost if the term appears as a line heading (e.g. "VISI Program Studi")
             const headingRe = new RegExp(`(?:^|\\n)\\s*${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
             if (headingRe.test(d.content || '')) headingHits += 1;
           } else {
@@ -169,7 +155,6 @@ function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 
       const idfCoverage = Math.min(1, matchedIdfSum / totalOriginalIdf);
       const coverage = rawCoverage * 0.45 + idfCoverage * 0.55;
 
-      // Exact phrase, heading, or title boost
       let boost = 1.0;
       if (queryLower.length >= 5 && d.lowerContent.includes(queryLower)) {
         boost += 0.45;
@@ -197,23 +182,68 @@ function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 
     .sort((a, bItem) => bItem.score - a.score)
     .slice(0, topK);
 
-  // Normalize relative confidence (0 - 1)
   return scored.map((item) => {
     const normalizedConfidence = Math.min(
       0.99,
       Number((item.coverage * 0.65 + Math.min(item.score / 3.5, 1) * 0.35).toFixed(2))
     );
+    const displayTitle =
+      item.doc.is_cross_opd && item.doc.agent_opd_name
+        ? `${item.doc.source_title} — ${item.doc.agent_opd_name}`
+        : item.doc.source_title;
     return {
       chunk_id: item.doc.id,
       source_id: item.doc.source_id,
-      source_title: item.doc.source_title,
+      source_title: displayTitle,
       source_type: item.doc.source_type,
       source_url: item.doc.source_url,
+      source_agent_id: item.doc.agent_id || null,
+      source_agent_name: item.doc.agent_name || null,
+      source_opd_name: item.doc.agent_opd_name || null,
       content: item.doc.content,
       score: item.score,
       confidence: normalizedConfidence,
     };
   });
+}
+
+/**
+ * Retrieves top-K relevant knowledge chunks STRICTLY isolated to a single agent_id.
+ */
+function retrieveRelevantChunks(db, agentId, query, { topK = 4, minScore = 0.25 } = {}) {
+  const rows = db
+    .prepare(
+      `SELECT kc.id, kc.source_id, kc.agent_id, kc.content, kc.tokens_json,
+              ks.title AS source_title, ks.type AS source_type, ks.source_url
+       FROM knowledge_chunks kc
+       JOIN knowledge_sources ks ON ks.id = kc.source_id
+       WHERE kc.agent_id = ? AND ks.status = 'indexed'`
+    )
+    .all(agentId);
+
+  return scoreChunkRows(rows, query, { topK, minScore });
+}
+
+/**
+ * Retrieves top-K relevant knowledge chunks for a Super Agent across its own
+ * knowledge base AND all active specialized OPD chatbots.
+ */
+function retrieveAcrossAllAgents(db, superAgentId, query, { topK = 5, minScore = 0.25 } = {}) {
+  const rows = db
+    .prepare(
+      `SELECT kc.id, kc.source_id, kc.agent_id, kc.content, kc.tokens_json,
+              ks.title AS source_title, ks.type AS source_type, ks.source_url,
+              a.name AS agent_name, a.opd_name AS agent_opd_name,
+              CASE WHEN a.id != ? THEN 1 ELSE 0 END AS is_cross_opd
+       FROM knowledge_chunks kc
+       JOIN knowledge_sources ks ON ks.id = kc.source_id
+       JOIN agents a ON a.id = kc.agent_id
+       WHERE ks.status = 'indexed'
+         AND (a.id = ? OR (a.agent_role = 'specialized' AND a.status = 'active'))`
+    )
+    .all(superAgentId, superAgentId);
+
+  return scoreChunkRows(rows, query, { topK, minScore });
 }
 
 function hasTermMatch(doc, term) {
@@ -243,4 +273,5 @@ function countTermFrequency(doc, term) {
 
 module.exports = {
   retrieveRelevantChunks,
+  retrieveAcrossAllAgents,
 };

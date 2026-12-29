@@ -125,8 +125,8 @@ router.post('/missing-questions/:id/resolve', requireAuth, (req, res) => {
   }
 
   const { answer, title } = req.body || {};
-  if (!answer || !String(answer).trim()) {
-    return res.status(400).json({ error: 'Jawaban resmi wajib diisi untuk melatih chatbot.' });
+  if (!answer || String(answer).trim().length < 10) {
+    return res.status(400).json({ error: 'Jawaban resmi wajib diisi minimal 10 karakter agar jelas bagi warga.' });
   }
 
   const rawContent = `Pertanyaan: ${mq.question}\nJawaban: ${String(answer).trim()}`;

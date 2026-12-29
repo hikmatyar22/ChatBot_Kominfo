@@ -2,7 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { db, getGlobalSettings } = require('../db');
 const { requireAuth, requireAgentAccess } = require('../auth');
-const { retrieveRelevantChunks } = require('../rag/retriever');
+const { retrieveRelevantChunks, retrieveAcrossAllAgents } = require('../rag/retriever');
 const { routeToSpecializedAgent } = require('../rag/router');
 const { findMatchingConnector, executeApiConnector } = require('../rag/toolRunner');
 const {
@@ -126,11 +126,25 @@ async function handleChatExecution({ agent, message, sessionId, visitorOrigin, s
   }
 
   // Step 1: AI Router (if entry agent is a Super Agent with enable_router = 1)
+  const isSuperHub = agent.agent_role === 'super' && Boolean(agent.enable_router);
   const routeResult = routeToSpecializedAgent(db, agent, cleanMessage);
-  const activeAgent = routeResult.targetAgent;
+  let activeAgent = routeResult.targetAgent;
 
-  // Step 2: Check Agentic API Connectors on the active agent
-  const matchedConnector = findMatchingConnector(db, activeAgent.id, cleanMessage);
+  // Step 2: Check Agentic API Connectors on the active agent (or active OPD agents when Super Hub)
+  let matchedConnector = findMatchingConnector(db, activeAgent.id, cleanMessage);
+  if (!matchedConnector && isSuperHub && activeAgent.id === agent.id) {
+    const activeOpds = db
+      .prepare("SELECT * FROM agents WHERE agent_role = 'specialized' AND status = 'active'")
+      .all();
+    for (const opd of activeOpds) {
+      const conn = findMatchingConnector(db, opd.id, cleanMessage);
+      if (conn) {
+        matchedConnector = conn;
+        activeAgent = { ...opd };
+        break;
+      }
+    }
+  }
   let toolExecution = null;
   let chunks = [];
   let result;
@@ -180,8 +194,21 @@ async function handleChatExecution({ agent, message, sessionId, visitorOrigin, s
       directChunks = await readDirectUrlsInQuery(cleanMessage);
     }
 
-    // Step 3: Strictly isolated RAG retrieval for activeAgent only
-    const indexedChunks = retrieveRelevantChunks(db, activeAgent.id, cleanMessage, { topK: 4 });
+    // Step 3: RAG retrieval —
+    // - Specialized OPD agent: STRICTLY isolated to activeAgent.id only
+    // - Super Agent (Portal Utama): covers its own knowledge AND all active OPD chatbots seamlessly!
+    let indexedChunks = isSuperHub
+      ? retrieveAcrossAllAgents(db, agent.id, cleanMessage, { topK: 5 })
+      : retrieveRelevantChunks(db, activeAgent.id, cleanMessage, { topK: 4 });
+
+    // If Super Agent was routed to a specific OPD via keywords, prefer chunks from that OPD first
+    // while keeping cross-OPD recall if that OPD alone didn't match
+    if (isSuperHub && routeResult.routed) {
+      const routedChunks = retrieveRelevantChunks(db, activeAgent.id, cleanMessage, { topK: 4 });
+      if (routedChunks.length > 0 && (routedChunks[0].confidence || 0) >= 0.45) {
+        indexedChunks = routedChunks;
+      }
+    }
 
     // Step 3.5: Live Website URL Lookup — if indexed match is missing/weak and agent has URL sources,
     // automatically search & open the best matching sub-page URL(s) on the registered website(s)!
@@ -348,8 +375,9 @@ router.post('/public/agents/:slug/chat', async (req, res) => {
     return res.status(403).json({ error: 'Chatbot sedang dinonaktifkan sementara.' });
   }
 
-  const origin = req.headers.origin || req.headers.referer || req.body?.origin || 'Website Eksternal';
-  if (!isOriginAllowed(agent.allowed_domains, req.headers.origin || '')) {
+  const originHeader = req.headers.origin || req.headers.referer || '';
+  const origin = originHeader || req.body?.origin || 'Website Eksternal';
+  if (!isOriginAllowed(agent.allowed_domains, originHeader)) {
     return res.status(403).json({ error: 'Domain asal tidak terdaftar pada whitelist chatbot ini.' });
   }
 

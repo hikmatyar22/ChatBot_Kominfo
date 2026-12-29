@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { db } = require('./db');
+const { decryptPassword } = require('./passwordVault');
 
 const JWT_SECRET =
   process.env.SIDA_JWT_SECRET ||
@@ -13,7 +14,7 @@ function normalizeRole(role) {
 function getUserWithAgent(userId) {
   const row = db
     .prepare(
-      `SELECT u.id, u.name, u.email, u.role, u.unit, u.assigned_agent_id, u.is_active,
+      `SELECT u.id, u.name, u.email, u.password_enc, u.role, u.unit, u.assigned_agent_id, u.is_active,
               a.name AS assigned_agent_name, a.opd_name AS assigned_agent_opd, a.slug AS assigned_agent_slug
        FROM users u
        LEFT JOIN agents a ON a.id = u.assigned_agent_id
@@ -21,11 +22,15 @@ function getUserWithAgent(userId) {
     )
     .get(userId);
   if (!row) return null;
+  const normalizedRole = normalizeRole(row.role);
   return {
     id: row.id,
     name: row.name,
     email: row.email,
-    role: normalizeRole(row.role),
+    ...(normalizedRole === 'super_admin'
+      ? { current_password: decryptPassword(row.password_enc) }
+      : {}),
+    role: normalizedRole,
     unit: row.unit,
     assigned_agent_id: row.assigned_agent_id || null,
     assigned_agent_name: row.assigned_agent_name || null,
@@ -147,10 +152,10 @@ function validatePasswordComplexity(rawPassword, email = '') {
   if (WEAK_PASSWORDS.has(lowerPw)) {
     return { ok: false, error: 'Kata sandi terlalu mudah ditebak. Gunakan kombinasi yang lebih kuat.' };
   }
-  const emailLocal = String(email || '').split('@')[0].trim().toLowerCase();
-  const emailParts = emailLocal.split(/[._-]+/).filter((p) => p.length >= 4);
-  if ((emailLocal.length >= 4 && lowerPw.includes(emailLocal)) || emailParts.some((p) => lowerPw.includes(p))) {
-    return { ok: false, error: 'Kata sandi tidak boleh mengandung bagian dari email pengguna.' };
+  const identLocal = String(email || '').split('@')[0].trim().toLowerCase();
+  const identParts = identLocal.split(/[._-]+/).filter((p) => p.length >= 4);
+  if ((identLocal.length >= 4 && lowerPw.includes(identLocal)) || identParts.some((p) => lowerPw.includes(p))) {
+    return { ok: false, error: 'Kata sandi tidak boleh mengandung bagian dari username.' };
   }
   return { ok: true };
 }

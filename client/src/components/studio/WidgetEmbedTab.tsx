@@ -11,6 +11,8 @@ import {
   ChevronUp,
   Shield,
   RotateCcw,
+  AlertTriangle,
+  AlertCircle,
 } from 'lucide-react';
 import { apiRequest } from '../../api';
 import { WidgetPreview } from '../WidgetPreview';
@@ -51,11 +53,15 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
   const [allowedDomains, setAllowedDomains] = useState(agent.allowed_domains || '*');
   const [newPrompt, setNewPrompt] = useState('');
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [savingWhitelist, setSavingWhitelist] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showMoreEmbed, setShowMoreEmbed] = useState(false);
 
   useEffect(() => {
+    setFormError('');
+    setFieldErrors({});
     setWidget(getInitialWidget());
     setAllowedDomains(agent.allowed_domains || '*');
   }, [agent.id, agent.updated_at]);
@@ -109,6 +115,7 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
   }
 
   function resetToSlemanDefault() {
+    setFieldErrors({});
     setWidget({
       ...widget,
       primaryColor: '#0A3C75',
@@ -129,15 +136,29 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
   }
 
   async function handleSaveWhitelist() {
+    setFormError('');
+    if (!allowedDomains.trim()) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        allowedDomains:
+          'Daftar domain wajib diisi. Gunakan "*" untuk semua website atau contoh: *.slemankab.go.id.',
+      }));
+      return;
+    }
+    setFieldErrors((prev) => ({ ...prev, allowedDomains: '' }));
     setSavingWhitelist(true);
     try {
       const res = await apiRequest<{ agent: Agent }>(`/api/agents/${agent.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ allowed_domains: allowedDomains }),
+        body: JSON.stringify({ allowed_domains: allowedDomains.trim() }),
       });
       onUpdated(res.agent);
-      onNotify('Whitelist domain berhasil disimpan!');
+      onNotify('Daftar domain yang diizinkan berhasil disimpan!');
     } catch (err: any) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        allowedDomains: err.message || 'Gagal menyimpan daftar domain.',
+      }));
       onNotify(err.message, 'error');
     } finally {
       setSavingWhitelist(false);
@@ -146,18 +167,42 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    setFormError('');
+    const errs: Record<string, string> = {};
+    if (!widget.headerTitle.trim()) {
+      errs.headerTitle = 'Judul header widget wajib diisi.';
+    }
+    if (!widget.avatarText.trim() || widget.avatarText.trim().length > 3) {
+      errs.avatarText = 'Inisial ikon wajib diisi (1 sampai 3 huruf/angka).';
+    }
+    if (!widget.launcherLabel.trim()) {
+      errs.launcherLabel = 'Teks tombol percakapan wajib diisi.';
+    }
+    setFieldErrors((prev) => ({
+      allowedDomains: prev.allowedDomains || '',
+      ...errs,
+    }));
+    if (Object.keys(errs).length > 0) return;
+
     setSaving(true);
     try {
       const res = await apiRequest<{ agent: Agent }>(`/api/agents/${agent.id}`, {
         method: 'PUT',
         body: JSON.stringify({
-          widget_config: widget,
-          allowed_domains: allowedDomains,
+          widget_config: {
+            ...widget,
+            headerTitle: widget.headerTitle.trim(),
+            headerSubtitle: widget.headerSubtitle.trim(),
+            avatarText: widget.avatarText.trim().toUpperCase(),
+            launcherLabel: widget.launcherLabel.trim(),
+          },
+          allowed_domains: allowedDomains.trim() || '*',
         }),
       });
       onUpdated(res.agent);
       onNotify('Tampilan widget berhasil disimpan!');
     } catch (err: any) {
+      setFormError(err.message || 'Gagal menyimpan tampilan widget.');
       onNotify(err.message, 'error');
     } finally {
       setSaving(false);
@@ -177,179 +222,212 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
   }, [onDirtyChange]);
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-      {/* Left Column (7 cols): Embed Code + Widget Customization */}
-      <div className="xl:col-span-7 space-y-5">
-        {/* Card 1: Clean 1-Line Embed Card */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden">
-          <div className="sleman-card-header px-5 py-4 border-b border-slate-200/90 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
-                <Code2 className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Pasang di Website OPD (1 Baris Script)
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Tempelkan tepat sebelum tag{' '}
-                  <code className="px-1.5 py-0.5 rounded bg-white border border-slate-200/90 text-[#0A3C75] font-semibold">
-                    &lt;/body&gt;
-                  </code>{' '}
-                  pada halaman website OPD.
-                </p>
-              </div>
-            </div>
+    <div className="space-y-4">
+      {agent.status === 'inactive' && (
+        <div className="px-4 py-3 rounded-xl bg-[#F6F9FC] border border-[#CBD8EA] flex items-center gap-2.5 text-xs text-[#0A3C75]">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>
+            <strong>Status Tayang sedang Nonaktif:</strong> Widget disembunyikan sementara dari website OPD. Aktifkan kembali pada menu <strong>Chatbot &amp; Pengelola</strong> agar tampil ke warga.
+          </span>
+        </div>
+      )}
 
-            <button
-              type="button"
-              onClick={() => copyCode('script', scriptSnippet)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl sleman-btn-primary text-xs font-bold shrink-0 cursor-pointer"
-            >
-              {copiedKey === 'script' ? (
-                <>
-                  <Check className="w-3.5 h-3.5" /> Tersalin
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" /> Salin Script
-                </>
-              )}
-            </button>
-          </div>
-
-          <div className="p-5 space-y-3.5">
-            {/* Crisp Code Container with Label Header */}
-            <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-900">
-              <div className="px-3.5 py-2 bg-slate-800/80 border-b border-slate-700/80 flex items-center justify-between text-[11px]">
-                <span className="font-mono font-semibold text-slate-300">
-                  HTML • Floating Chat Widget
-                </span>
-                <span className="text-slate-300 font-mono">
-                  agent: {agent.slug}
-                </span>
-              </div>
-              <pre className="p-3.5 text-slate-200 text-xs overflow-x-auto leading-relaxed">
-                <code>{scriptSnippet}</code>
-              </pre>
-            </div>
-
-            {/* Collapsible Other Integration Methods */}
-            <button
-              type="button"
-              onClick={() => setShowMoreEmbed(!showMoreEmbed)}
-              className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#F6F9FC] hover:bg-[#EEF4FB] border border-slate-200/90 text-xs font-bold text-[#0A3C75] transition-colors cursor-pointer"
-            >
-              <span>Opsi Integrasi Lain (Iframe, REST API &amp; Keamanan Domain)</span>
-              {showMoreEmbed ? (
-                <ChevronUp className="w-4 h-4 shrink-0" />
-              ) : (
-                <ChevronDown className="w-4 h-4 shrink-0" />
-              )}
-            </button>
-
-            {showMoreEmbed && (
-              <div className="space-y-3.5 pt-1">
-                <div className="p-4 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">
-                      Embed Iframe / Fullscreen
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => copyCode('iframe', iframeSnippet)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#CBD8EA] text-[11px] font-bold text-[#0A3C75] hover:bg-[#EEF4FB] cursor-pointer"
-                    >
-                      {copiedKey === 'iframe' ? 'Tersalin ✓' : 'Salin Iframe'}
-                    </button>
-                  </div>
-                  <pre className="p-3 rounded-xl bg-slate-900 text-slate-200 text-[11.5px] overflow-x-auto leading-relaxed">
-                    <code>{iframeSnippet}</code>
-                  </pre>
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Left Column (7 cols): Embed Code + Widget Customization */}
+        <div className="xl:col-span-7 space-y-5">
+          {/* Card 1: Clean 1-Line Embed Card */}
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
+            <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
+                  <Code2 className="w-4 h-4" />
                 </div>
-
-                <div className="p-4 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">
-                      REST API Publik (Aplikasi Mobile / Portal Kustom)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => copyCode('api', apiSnippet)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#CBD8EA] text-[11px] font-bold text-[#0A3C75] hover:bg-[#EEF4FB] cursor-pointer"
-                    >
-                      {copiedKey === 'api' ? 'Tersalin ✓' : 'Salin API'}
-                    </button>
-                  </div>
-                  <pre className="p-3 rounded-xl bg-slate-900 text-slate-200 text-[11.5px] overflow-x-auto leading-relaxed">
-                    <code>{apiSnippet}</code>
-                  </pre>
-                </div>
-
-                <div className="p-4 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-2">
-                  <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                    <Shield className="w-3.5 h-3.5 text-[#0A3C75]" />
-                    Domain yang Diizinkan (Whitelist)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={allowedDomains}
-                      onChange={(e) => setAllowedDomains(e.target.value)}
-                      placeholder="*, *.slemankab.go.id"
-                      className="flex-1 px-3.5 py-2 text-xs bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={savingWhitelist}
-                      onClick={handleSaveWhitelist}
-                      className="inline-flex items-center gap-1 px-4 py-2 rounded-xl sleman-btn-primary text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
-                    >
-                      <Save className="w-3.5 h-3.5" />
-                      {savingWhitelist ? 'Menyimpan...' : 'Simpan'}
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-slate-500">
-                    Gunakan <code>*</code> untuk semua website, atau isi{' '}
-                    <code>*.slemankab.go.id</code> untuk membatasi hanya ke portal Pemkab Sleman.
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Pasang di Website OPD (1 Baris Kode)
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Tempelkan tepat sebelum tag{' '}
+                    <code className="px-1.5 py-0.5 rounded bg-white border border-slate-200/90 text-[#0A3C75] font-semibold">
+                      &lt;/body&gt;
+                    </code>{' '}
+                    pada halaman website OPD.
                   </p>
                 </div>
               </div>
-            )}
-          </div>
-        </div>
 
-        {/* Card 2: Widget Appearance Form */}
-        <form
-          onSubmit={handleSave}
-          className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden"
-        >
-          <div className="sleman-card-header px-5 py-4 border-b border-slate-200/90 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
-                <Palette className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Kustomisasi Tampilan Widget
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Sesuaikan warna, judul, posisi, dan pertanyaan cepat agar selaras dengan website OPD.
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={() => copyCode('script', scriptSnippet)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg sleman-btn-primary text-xs font-bold shrink-0 cursor-pointer"
+              >
+                {copiedKey === 'script' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" /> Tersalin
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" /> Salin Kode
+                  </>
+                )}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={resetToSlemanDefault}
-              title="Kembalikan warna dan posisi ke standar Pemkab Sleman"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75] text-[11px] font-bold shrink-0 cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" />
-              Standar Sleman
-            </button>
+
+            <div className="p-5 space-y-3.5">
+              {/* Crisp Code Container with Label Header */}
+              <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-900">
+                <div className="px-3.5 py-2 bg-slate-800/80 border-b border-slate-700/80 flex items-center justify-between text-[11px]">
+                  <span className="font-mono font-semibold text-slate-300">
+                    HTML • Widget Percakapan Melayang
+                  </span>
+                  <span className="text-slate-300 font-mono">
+                    id: {agent.slug}
+                  </span>
+                </div>
+                <pre className="p-3.5 text-slate-200 text-xs overflow-x-auto leading-relaxed">
+                  <code>{scriptSnippet}</code>
+                </pre>
+              </div>
+
+              {/* Collapsible Other Integration Methods */}
+              <button
+                type="button"
+                onClick={() => setShowMoreEmbed(!showMoreEmbed)}
+                className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#F6F9FC] hover:bg-[#EEF4FB] border border-slate-200/90 text-xs font-bold text-[#0A3C75] transition-colors cursor-pointer"
+              >
+                <span>Opsi Pemasangan Lain (Iframe, REST API &amp; Keamanan Domain)</span>
+                {showMoreEmbed ? (
+                  <ChevronUp className="w-4 h-4 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 shrink-0" />
+                )}
+              </button>
+
+              {showMoreEmbed && (
+                <div className="space-y-3.5 pt-1">
+                  <div className="p-4 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800">
+                        Kode Iframe (Halaman Penuh)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyCode('iframe', iframeSnippet)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#CBD8EA] text-[11px] font-bold text-[#0A3C75] hover:bg-[#EEF4FB] cursor-pointer"
+                      >
+                        {copiedKey === 'iframe' ? 'Tersalin ✓' : 'Salin Iframe'}
+                      </button>
+                    </div>
+                    <pre className="p-3 rounded-xl bg-slate-900 text-slate-200 text-[11.5px] overflow-x-auto leading-relaxed">
+                      <code>{iframeSnippet}</code>
+                    </pre>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800">
+                        REST API Publik (Aplikasi Mobile / Portal Kustom)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyCode('api', apiSnippet)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#CBD8EA] text-[11px] font-bold text-[#0A3C75] hover:bg-[#EEF4FB] cursor-pointer"
+                      >
+                        {copiedKey === 'api' ? 'Tersalin ✓' : 'Salin API'}
+                      </button>
+                    </div>
+                    <pre className="p-3 rounded-xl bg-slate-900 text-slate-200 text-[11.5px] overflow-x-auto leading-relaxed">
+                      <code>{apiSnippet}</code>
+                    </pre>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-2">
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                      <Shield className="w-3.5 h-3.5 text-[#0A3C75]" />
+                      Daftar Domain Website yang Diizinkan
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={allowedDomains}
+                        onChange={(e) => {
+                          setAllowedDomains(e.target.value);
+                          if (fieldErrors.allowedDomains) {
+                            setFieldErrors((prev) => ({ ...prev, allowedDomains: '' }));
+                          }
+                        }}
+                        placeholder="*, *.slemankab.go.id"
+                        className={`flex-1 px-3.5 py-2 text-xs bg-white rounded-xl border outline-none ${
+                          fieldErrors.allowedDomains
+                            ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                            : 'border-slate-300 focus:border-[#0A3C75]'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        disabled={savingWhitelist}
+                        onClick={handleSaveWhitelist}
+                        className="inline-flex items-center gap-1 px-4 py-2 rounded-lg sleman-btn-primary text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        {savingWhitelist ? 'Menyimpan...' : 'Simpan'}
+                      </button>
+                    </div>
+                    {fieldErrors.allowedDomains ? (
+                      <p className="text-[11px] font-medium text-red-600">
+                        {fieldErrors.allowedDomains}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-slate-500">
+                        Gunakan <code>*</code> untuk semua website, atau isi{' '}
+                        <code>*.slemankab.go.id</code> untuk membatasi hanya ke portal Pemkab Sleman.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
+
+          {/* Card 2: Widget Appearance Form */}
+          <form
+            onSubmit={handleSave}
+            noValidate
+            className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden"
+          >
+            <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
+                  <Palette className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Penyesuaian Tampilan Widget
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Sesuaikan warna, judul, posisi, dan pertanyaan cepat agar selaras dengan website OPD.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={resetToSlemanDefault}
+                title="Kembalikan warna dan posisi ke standar Pemkab Sleman"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75] text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Standar Sleman
+              </button>
+            </div>
 
           <div className="p-5 space-y-5">
+            {formError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
+
             {/* Color Presets */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-2">
@@ -391,16 +469,28 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Judul Header Widget
+                  Judul Header Widget *
                 </label>
                 <input
                   type="text"
                   value={widget.headerTitle}
-                  onChange={(e) =>
-                    setWidget({ ...widget, headerTitle: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
+                  onChange={(e) => {
+                    setWidget({ ...widget, headerTitle: e.target.value });
+                    if (fieldErrors.headerTitle) {
+                      setFieldErrors((prev) => ({ ...prev, headerTitle: '' }));
+                    }
+                  }}
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-none ${
+                    fieldErrors.headerTitle
+                      ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+                      : 'border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15'
+                  }`}
                 />
+                {fieldErrors.headerTitle && (
+                  <p className="mt-1 text-[11px] font-medium text-red-600">
+                    {fieldErrors.headerTitle}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -420,30 +510,54 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Inisial Ikon
+                  Inisial Ikon *
                 </label>
                 <input
                   type="text"
                   maxLength={3}
                   value={widget.avatarText}
-                  onChange={(e) =>
-                    setWidget({ ...widget, avatarText: e.target.value.toUpperCase() })
-                  }
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                  onChange={(e) => {
+                    setWidget({ ...widget, avatarText: e.target.value.toUpperCase() });
+                    if (fieldErrors.avatarText) {
+                      setFieldErrors((prev) => ({ ...prev, avatarText: '' }));
+                    }
+                  }}
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-none ${
+                    fieldErrors.avatarText
+                      ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                      : 'border-slate-300 focus:border-[#0A3C75]'
+                  }`}
                 />
+                {fieldErrors.avatarText && (
+                  <p className="mt-1 text-[11px] font-medium text-red-600">
+                    {fieldErrors.avatarText}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Teks Tombol Chat
+                  Teks Tombol Percakapan *
                 </label>
                 <input
                   type="text"
                   value={widget.launcherLabel}
-                  onChange={(e) =>
-                    setWidget({ ...widget, launcherLabel: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                  onChange={(e) => {
+                    setWidget({ ...widget, launcherLabel: e.target.value });
+                    if (fieldErrors.launcherLabel) {
+                      setFieldErrors((prev) => ({ ...prev, launcherLabel: '' }));
+                    }
+                  }}
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-none ${
+                    fieldErrors.launcherLabel
+                      ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                      : 'border-slate-300 focus:border-[#0A3C75]'
+                  }`}
                 />
+                {fieldErrors.launcherLabel && (
+                  <p className="mt-1 text-[11px] font-medium text-red-600">
+                    {fieldErrors.launcherLabel}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -538,6 +652,7 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
           welcomeMessage={agent.welcome_message}
           opdName={agent.opd_name}
         />
+      </div>
       </div>
     </div>
   );

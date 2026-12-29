@@ -2,6 +2,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  current_password?: string;
   role: 'super_admin' | 'dinas_admin' | string;
   unit: string;
   assigned_agent_id?: string | null;
@@ -222,6 +223,17 @@ export interface DashboardOverview {
     totalAssistantMsgs: number;
     answerRate: number;
     openMissingQuestions: number;
+  };
+  sourceBreakdown?: {
+    url: number;
+    file: number;
+    faq: number;
+    text: number;
+  };
+  governance?: {
+    superAdminCount: number;
+    dinasAdminCount: number;
+    readyAgents: number;
   };
   activeProvider: string;
   dailyStats?: DailyStat[];

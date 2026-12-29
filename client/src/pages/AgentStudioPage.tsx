@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Trash2,
-  ExternalLink,
-  CheckCircle2,
-  AlertCircle,
   ChevronDown,
   Search,
   Check,
   X,
+  FileCog,
+  BookOpen,
+  Cpu,
+  Palette,
+  FlaskConical,
 } from 'lucide-react';
 import { apiRequest } from '../api';
 import type { Agent } from '../types';
@@ -40,32 +41,32 @@ interface AgentStudioPageProps {
 
 const SECTION_LABELS: Record<
   StudioTab,
-  { prefix: string; highlight: string; subtitle: string }
+  { title: string; subtitle: string; icon: React.ReactNode }
 > = {
   basic: {
-    prefix: 'Profil &',
-    highlight: 'Sambutan',
-    subtitle: 'Atur identitas chatbot, instansi OPD, sapaan awal, dan kontak petugas.',
+    title: 'Profil & Sambutan',
+    subtitle: 'Atur identitas chatbot, instansi OPD, sapaan awal, dan kontak resmi petugas.',
+    icon: <FileCog className="w-5 h-5" />,
   },
   knowledge: {
-    prefix: 'Basis',
-    highlight: 'Pengetahuan',
-    subtitle: 'Kelola website URL, dokumen PDF/DOCX, FAQ, teks SOP, dan API real-time OPD.',
+    title: 'Basis Pengetahuan',
+    subtitle: 'Kelola tautan website OPD, dokumen resmi, tanya jawab, teks SOP, dan integrasi API.',
+    icon: <BookOpen className="w-5 h-5" />,
   },
   config: {
-    prefix: 'Pengaturan',
-    highlight: 'AI & Router',
-    subtitle: 'Pilih cara menyusun jawaban gratis, atur AI Router lintas OPD, dan gaya bahasa.',
+    title: 'Pengaturan AI',
+    subtitle: 'Pilih penyedia layanan AI, model aktif, dan mode jawaban untuk chatbot ini.',
+    icon: <Cpu className="w-5 h-5" />,
   },
   widget_embed: {
-    prefix: 'Tampilan &',
-    highlight: 'Embed Website',
-    subtitle: 'Salin 1 baris script untuk website OPD dan sesuaikan tampilan widget.',
+    title: 'Tampilan & Pasang Web',
+    subtitle: 'Salin 1 baris kode pasang untuk website OPD dan sesuaikan tampilan widget.',
+    icon: <Palette className="w-5 h-5" />,
   },
   playground: {
-    prefix: 'Uji Coba',
-    highlight: 'Chatbot',
-    subtitle: 'Simulasikan pertanyaan warga dan lacak sumber dokumen, API, atau AI Router.',
+    title: 'Uji Coba Percakapan',
+    subtitle: 'Simulasikan pertanyaan warga dan periksa sumber dokumen atau integrasi API.',
+    icon: <FlaskConical className="w-5 h-5" />,
   },
 };
 
@@ -75,7 +76,6 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
   isSuperAdmin = true,
   activeTab,
   onSelectAgent,
-  onTabChange,
   onOpenAgent,
   onBack,
   onNotify,
@@ -84,8 +84,6 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
 }) => {
   const [agent, setAgent] = useState<Agent | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   // Clean searchable OPD switcher popover inside the single header
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -136,23 +134,6 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
     onAgentMutated();
   }
 
-  async function confirmDeleteAgent() {
-    if (!agent) return;
-    setDeleting(true);
-    try {
-      await apiRequest(`/api/agents/${agent.id}`, { method: 'DELETE' });
-      setShowDeleteModal(false);
-      onDirtyChange(false);
-      onAgentMutated();
-      onNotify(`Chatbot "${agent.name}" telah dihapus.`);
-      onBack();
-    } catch (err: any) {
-      onNotify(err.message, 'error');
-    } finally {
-      setDeleting(false);
-    }
-  }
-
   if (loading || !agent) {
     return (
       <div className="p-8 text-sm text-slate-500">
@@ -161,55 +142,7 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
     );
   }
 
-  const apiBase = window.location.origin.includes('5173')
-    ? 'http://localhost:3001'
-    : window.location.origin;
-
   const currentSection = SECTION_LABELS[activeTab];
-
-  // Compact Readiness Checks
-  const hasProfile = Boolean(agent.name?.trim() && agent.opd_name?.trim());
-  const totalKnowledge =
-    (agent.source_count || 0) + (agent.connector_count || 0);
-  const hasKnowledge = totalKnowledge > 0;
-  const aiReady =
-    agent.llm_provider === 'ollama' || Boolean(agent.llm_api_key_set);
-  const isPublished = agent.status === 'active';
-
-  const readinessItems: Array<{
-    ok: boolean;
-    label: string;
-    targetTab: StudioTab;
-  }> = [
-    {
-      ok: hasProfile,
-      label: hasProfile ? 'Profil lengkap' : 'Lengkapi profil',
-      targetTab: 'basic',
-    },
-    {
-      ok: hasKnowledge,
-      label: hasKnowledge ? `${totalKnowledge} sumber siap` : 'Belum ada dokumen',
-      targetTab: 'knowledge',
-    },
-    {
-      ok: aiReady,
-      label: aiReady
-        ? agent.llm_provider === 'gemini'
-          ? 'Gemini siap'
-          : agent.llm_provider === 'groq'
-          ? 'Groq siap'
-          : 'Ollama Lokal'
-        : agent.llm_provider === 'local_rag'
-        ? 'AI belum diatur'
-        : 'API Key belum diisi',
-      targetTab: 'config',
-    },
-    {
-      ok: isPublished,
-      label: isPublished ? 'Aktif di website' : 'Nonaktif di website',
-      targetTab: 'widget_embed',
-    },
-  ];
 
   const filteredSwitcherAgents = agents.filter((opd) => {
     const q = switcherQuery.trim().toLowerCase();
@@ -223,184 +156,154 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* ONE Clean Unified Institutional Header Card */}
-      <div className="relative bg-white rounded-xl border border-slate-200/90 border-l-[4.5px] border-l-[#0A3C75] px-5 py-4 shadow-[0_1px_8px_rgba(10,60,117,0.05)]">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          {/* Left: Clean Page Title & 1-Line Subtitle */}
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
-              {currentSection.prefix}{' '}
-              <span className="text-[#0A3C75]">{currentSection.highlight}</span>
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
-              {currentSection.subtitle}
-            </p>
-          </div>
+      {/* Formal Diskominfo Navy Masthead (Unified with Beranda & Chatbot/Pengelola) */}
+      <div className="relative rounded-xl bg-gradient-to-r from-[#072B56] via-[#0A3C75] to-[#124C8E] text-white shadow-[0_4px_18px_rgba(10,60,117,0.16)] border border-[#0A3C75]">
+        <div className="h-[3px] w-full rounded-t-xl bg-gradient-to-r from-[#D4A64A] via-[#E6C574] to-[#D4A64A]/60" />
+        <div className="px-5 py-4 sm:px-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            {/* Left: Section Icon + OPD Eyebrow + Title */}
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-white/12 border border-white/20 text-white flex items-center justify-center shrink-0">
+                {currentSection.icon}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-sky-200/90 truncate">
+                  {agent.opd_name}
+                </div>
+                <h1 className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-0.5">
+                  {currentSection.title}
+                </h1>
+                <p className="text-xs text-sky-100/85 mt-0.5 truncate">
+                  {currentSection.subtitle}
+                </p>
+              </div>
+            </div>
 
-          {/* Right: Compact Searchable Chatbot Switcher + Simulasi + Hapus */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {agents.length > 0 && isSuperAdmin ? (
-              <div ref={switcherRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSwitcherOpen((v) => !v);
-                    setSwitcherQuery('');
-                  }}
-                  className={`inline-flex items-center gap-2.5 pl-2.5 pr-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer max-w-[270px] ${
-                    switcherOpen
-                      ? 'border-[#0A3C75] bg-[#EEF4FB] ring-2 ring-[#0A3C75]/15'
-                      : 'border-[#CBD8EA] bg-[#F6F9FC] hover:border-[#0A3C75] hover:bg-[#EEF4FB]'
-                  }`}
-                >
-                  <span className="w-6 h-6 rounded-lg bg-[#0A3C75] text-white font-bold text-[10px] flex items-center justify-center shrink-0">
-                    {agent.widget_config?.avatarText || 'SD'}
-                  </span>
-                  <span className="text-xs font-bold text-slate-800 truncate">
-                    {agent.name}
-                  </span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 text-[#0A3C75] shrink-0 transition-transform ${
-                      switcherOpen ? 'rotate-180' : ''
+            {/* Right: Compact Searchable Chatbot Switcher */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {agents.length > 0 && isSuperAdmin ? (
+                <div ref={switcherRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSwitcherOpen((v) => !v);
+                      setSwitcherQuery('');
+                    }}
+                    className={`inline-flex items-center gap-2.5 pl-2.5 pr-3 py-1.5 rounded-lg border text-left transition-all cursor-pointer max-w-[270px] ${
+                      switcherOpen
+                        ? 'border-white bg-white text-[#0A3C75]'
+                        : 'border-white/25 bg-white/12 hover:bg-white/20 text-white'
                     }`}
-                  />
-                </button>
+                  >
+                    <span
+                      className={`w-6 h-6 rounded-md font-bold text-[10px] flex items-center justify-center shrink-0 ${
+                        switcherOpen
+                          ? 'bg-[#0A3C75] text-white'
+                          : 'bg-white text-[#0A3C75]'
+                      }`}
+                    >
+                      {agent.widget_config?.avatarText || 'SD'}
+                    </span>
+                    <span className="text-xs font-bold truncate">
+                      {agent.name}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                        switcherOpen ? 'rotate-180 text-[#0A3C75]' : 'text-sky-200'
+                      }`}
+                    />
+                  </button>
 
-                {/* Clean Floating Dropdown (Search only appears if > 4 OPDs, keeping small lists ultra-clean!) */}
-                {switcherOpen && (
-                  <div className="absolute right-0 mt-2 w-72 sm:w-80 z-40 bg-white rounded-2xl border border-[#CBD8EA] shadow-[0_14px_36px_rgba(10,60,117,0.16)] overflow-hidden">
-                    {agents.length > 4 && (
-                      <div className="p-2.5 border-b border-slate-200/90 bg-[#F6F9FC]">
-                        <div className="relative">
-                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            autoFocus
-                            value={switcherQuery}
-                            onChange={(e) => setSwitcherQuery(e.target.value)}
-                            placeholder={`Cari dari ${agents.length} chatbot OPD...`}
-                            className="w-full pl-8 pr-8 py-1.5 text-xs bg-white rounded-xl border border-[#CBD8EA] focus:border-[#0A3C75] outline-none"
-                          />
-                          {switcherQuery && (
-                            <button
-                              type="button"
-                              onClick={() => setSwitcherQuery('')}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                  {switcherOpen && (
+                    <div className="absolute right-0 mt-2 w-72 sm:w-80 z-40 bg-white rounded-xl border border-[#CBD8EA] shadow-[0_14px_36px_rgba(10,60,117,0.18)] overflow-hidden text-slate-800">
+                      {agents.length > 4 && (
+                        <div className="p-2.5 border-b border-slate-200/90 bg-[#F6F9FC]">
+                          <div className="relative">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={switcherQuery}
+                              onChange={(e) => setSwitcherQuery(e.target.value)}
+                              placeholder={`Cari dari ${agents.length} layanan OPD...`}
+                              className="w-full pl-8 pr-8 py-1.5 text-xs bg-white rounded-lg border border-[#CBD8EA] focus:border-[#0A3C75] outline-none"
+                            />
+                            {switcherQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setSwitcherQuery('')}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
 
-                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
-                      {filteredSwitcherAgents.length === 0 ? (
-                        <div className="p-5 text-center text-xs text-slate-400">
-                          Chatbot tidak ditemukan.
-                        </div>
-                      ) : (
-                        filteredSwitcherAgents.map((opd) => {
-                          const selected = opd.id === agent.id;
-                          return (
-                            <button
-                              key={opd.id}
-                              type="button"
-                              onClick={() => {
-                                setSwitcherOpen(false);
-                                onSelectAgent(opd.id);
-                              }}
-                              className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
-                                selected ? 'bg-[#EEF4FB]' : 'hover:bg-[#F6F9FC]'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="w-7 h-7 rounded-lg bg-[#0A3C75] text-white font-bold text-[10px] flex items-center justify-center shrink-0">
-                                  {opd.widget_config?.avatarText || 'SD'}
-                                </span>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="text-xs font-bold text-slate-900 truncate">
-                                      {opd.name}
-                                    </span>
-                                    {opd.status === 'inactive' && (
-                                      <span className="text-[9.5px] font-bold px-1.5 rounded-full bg-[#EEF4FB] text-[#0A3C75] shrink-0">
-                                        Nonaktif
+                      <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                        {filteredSwitcherAgents.length === 0 ? (
+                          <div className="p-5 text-center text-xs text-slate-400">
+                            Layanan tidak ditemukan.
+                          </div>
+                        ) : (
+                          filteredSwitcherAgents.map((opd) => {
+                            const selected = opd.id === agent.id;
+                            return (
+                              <button
+                                key={opd.id}
+                                type="button"
+                                onClick={() => {
+                                  setSwitcherOpen(false);
+                                  onSelectAgent(opd.id);
+                                }}
+                                className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                                  selected ? 'bg-[#EEF4FB]' : 'hover:bg-[#F6F9FC]'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="w-7 h-7 rounded-lg bg-[#0A3C75] text-white font-bold text-[10px] flex items-center justify-center shrink-0">
+                                    {opd.widget_config?.avatarText || 'SD'}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-xs font-bold text-slate-900 truncate">
+                                        {opd.name}
                                       </span>
-                                    )}
-                                  </div>
-                                  <div className="text-[10.5px] text-slate-500 truncate">
-                                    {opd.opd_name}
+                                      {opd.status === 'inactive' && (
+                                        <span className="text-[9.5px] font-bold px-1.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
+                                          Nonaktif
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[10.5px] text-slate-500 truncate">
+                                      {opd.opd_name}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                              {selected && (
-                                <Check className="w-4 h-4 text-[#0A3C75] shrink-0" />
-                              )}
-                            </button>
-                          );
-                        })
-                      )}
+                                {selected && (
+                                  <Check className="w-4 h-4 text-[#0A3C75] shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="inline-flex items-center gap-2 pl-2.5 pr-3 py-1.5 rounded-xl border border-[#CBD8EA] bg-[#F6F9FC] max-w-[270px]">
-                <span className="w-6 h-6 rounded-lg bg-[#0A3C75] text-white font-bold text-[10px] flex items-center justify-center shrink-0">
-                  {agent.widget_config?.avatarText || 'SD'}
-                </span>
-                <span className="text-xs font-bold text-slate-800 truncate">
-                  {agent.name}
-                </span>
-              </div>
-            )}
-
-            <a
-              href={`${apiBase}/demo-portal/${agent.slug}`}
-              target="_blank"
-              rel="noreferrer"
-              title="Buka simulasi website OPD"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#CBD8EA] text-[#0A3C75] hover:bg-[#EEF4FB] text-xs font-bold transition-colors"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Simulasi</span>
-            </a>
-
-            {isSuperAdmin && (
-              <button
-                type="button"
-                onClick={() => setShowDeleteModal(true)}
-                title="Hapus chatbot ini"
-                className="p-2 rounded-xl bg-white border border-slate-300 text-slate-600 hover:bg-[#F6F9FC] cursor-pointer transition-colors"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Minimal Single-Line Status Strip */}
-        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center flex-wrap gap-x-4 gap-y-1.5 text-[11px]">
-          {readinessItems.map((item, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => onTabChange(item.targetTab)}
-              className={`inline-flex items-center gap-1.5 font-semibold transition-colors cursor-pointer ${
-                item.ok
-                  ? 'text-slate-600 hover:text-[#0A3C75]'
-                  : 'text-[#0A3C75] hover:text-[#0A3C75]'
-              }`}
-            >
-              {item.ok ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#0A3C75] shrink-0" />
+                  )}
+                </div>
               ) : (
-                <AlertCircle className="w-3.5 h-3.5 text-[#0A3C75] shrink-0" />
+                <div className="inline-flex items-center gap-2 pl-2.5 pr-3 py-1.5 rounded-lg border border-white/25 bg-white/12 max-w-[270px]">
+                  <span className="w-6 h-6 rounded-md bg-white text-[#0A3C75] font-bold text-[10px] flex items-center justify-center shrink-0">
+                    {agent.widget_config?.avatarText || 'SD'}
+                  </span>
+                  <span className="text-xs font-bold text-white truncate">
+                    {agent.name}
+                  </span>
+                </div>
               )}
-              <span>{item.label}</span>
-            </button>
-          ))}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -453,87 +356,6 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
           />
         )}
       </div>
-
-      {/* Safe Branded Delete Confirmation Modal */}
-      {showDeleteModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-300 shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 bg-[#F6F9FC] border-b border-slate-200 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#EEF4FB] text-slate-600 flex items-center justify-center shrink-0">
-                  <Trash2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-slate-900">
-                    Hapus Chatbot Permanen?
-                  </h3>
-                  <p className="text-[11.5px] text-slate-600">
-                    Tindakan ini tidak dapat dibatalkan.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDeleteModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-white hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-700 leading-relaxed">
-                Anda akan menghapus chatbot <strong>{agent.name}</strong> (
-                {agent.opd_name}). Seluruh data berikut juga akan ikut terhapus
-                permanen:
-              </p>
-
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-base font-extrabold text-slate-900">
-                    {agent.source_count || 0}
-                  </div>
-                  <div className="text-[10.5px] text-slate-500">
-                    Dokumen / URL
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-base font-extrabold text-slate-900">
-                    {agent.connector_count || 0}
-                  </div>
-                  <div className="text-[10.5px] text-slate-500">API Live</div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-base font-extrabold text-slate-900">
-                    {agent.conversation_count || 0}
-                  </div>
-                  <div className="text-[10.5px] text-slate-500">Percakapan</div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={() => setShowDeleteModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={confirmDeleteAgent}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3C75] hover:bg-[#082F5E] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {deleting ? 'Menghapus...' : 'Ya, Hapus Permanen'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

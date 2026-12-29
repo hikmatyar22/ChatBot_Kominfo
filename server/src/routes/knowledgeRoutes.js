@@ -15,10 +15,22 @@ const crypto = require('crypto');
 
 const router = express.Router();
 
+const ALLOWED_UPLOAD_EXTS = new Set(['.pdf', '.docx', '.txt', '.md', '.csv', '.html', '.htm']);
+
 const upload = multer({
   dest: UPLOAD_DIR,
   limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB
 });
+
+function handleSingleUpload(req, res, next) {
+  upload.single('file')(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ error: 'Ukuran file melebihi batas maksimal 15 MB.' });
+    }
+    return res.status(400).json({ error: err.message || 'Gagal mengunggah file dokumen.' });
+  });
+}
 
 router.get('/:agentId/knowledge', requireAuth, requireAgentAccess('agentId'), (req, res) => {
   const agent = req.targetAgent;
@@ -56,7 +68,7 @@ router.post('/:agentId/knowledge/url', requireAuth, requireAgentAccess('agentId'
   const {
     url,
     title,
-    crawlSubpages = false,
+    crawlSubpages = true,
     maxPages = 25,
     includeDocs = true,
   } = req.body || {};
@@ -173,11 +185,21 @@ router.post('/:agentId/knowledge/url', requireAuth, requireAgentAccess('agentId'
 });
 
 // 2. Upload Document (PDF, DOCX, TXT, MD, CSV)
-router.post('/:agentId/knowledge/upload', requireAuth, requireAgentAccess('agentId'), upload.single('file'), async (req, res) => {
+router.post('/:agentId/knowledge/upload', requireAuth, requireAgentAccess('agentId'), handleSingleUpload, async (req, res) => {
   const agent = req.targetAgent;
 
   if (!req.file) {
     return res.status(400).json({ error: 'File dokumen belum dipilih.' });
+  }
+
+  const ext = path.extname(req.file.originalname || '').toLowerCase();
+  if (!ALLOWED_UPLOAD_EXTS.has(ext)) {
+    try {
+      if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+    } catch {}
+    return res.status(400).json({
+      error: 'Format file tidak didukung. Gunakan PDF, DOCX, TXT, MD, CSV, atau HTML.',
+    });
   }
 
   try {

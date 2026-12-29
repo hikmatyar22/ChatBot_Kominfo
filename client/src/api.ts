@@ -32,8 +32,9 @@ export async function apiRequest<T = any>(
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    if (res.status === 401) {
+    if (res.status === 401 && path !== '/api/auth/login') {
       setToken(null);
+      window.dispatchEvent(new CustomEvent('sida:unauthorized'));
     }
     throw new Error(data.error || `Permintaan gagal (HTTP ${res.status})`);
   }
@@ -77,12 +78,12 @@ export function validatePasswordClient(rawPassword: string, email = ''): string 
   const local = email.split('@')[0]?.trim().toLowerCase() || '';
   const localParts = local.split(/[._-]+/).filter((p) => p.length >= 4);
   if ((local.length >= 4 && lowerPw.includes(local)) || localParts.some((p) => lowerPw.includes(p))) {
-    return 'Kata sandi tidak boleh mengandung bagian dari email pengguna.';
+    return 'Kata sandi tidak boleh mengandung bagian dari username.';
   }
   return null;
 }
 
-const JUNK_EMAIL_LOCALS = new Set([
+const JUNK_USERNAMES = new Set([
   'test',
   'testing',
   'dummy',
@@ -99,65 +100,26 @@ const JUNK_EMAIL_LOCALS = new Set([
   'user123',
 ]);
 
-const BLOCKED_EMAIL_DOMAINS = new Set([
-  'sleman.go.id',
-  'gmal.com',
-  'gamil.com',
-  'gmial.com',
-  'gnail.com',
-  'gmail.co',
-  'yahooo.com',
-  'yaho.com',
-  'outlok.com',
-  'mailinator.com',
-  'tempmail.com',
-  '10minutemail.com',
-  'guerrillamail.com',
-  'yopmail.com',
-  'example.com',
-  'example.org',
-  'test.com',
-  'localhost',
-]);
-
-export function validateAdminEmailClient(rawEmail: string): string | null {
-  const email = rawEmail.trim().toLowerCase();
-  const parts = email.split('@');
-  if (parts.length !== 2 || !parts[0] || !parts[1]) {
-    return 'Format email admin tidak valid.';
+export function validateAdminEmailClient(rawUsername: string): string | null {
+  const username = rawUsername.trim().toLowerCase().replace(/^@+/, '');
+  if (!username) {
+    return 'Username pengelola wajib diisi.';
   }
-  const [local, domain] = parts;
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) || domain.includes('..') || domain.startsWith('-')) {
-    return `Format domain email "@${domain}" tidak valid.`;
+  if (username.includes('@')) {
+    return 'Cukup gunakan username tanpa alamat email (contoh: admin_dukcapil).';
   }
-  if (BLOCKED_EMAIL_DOMAINS.has(domain)) {
-    return `Domain "@${domain}" tidak valid atau tidak diizinkan (gunakan penyedia email aktif seperti @gmail.com).`;
+  if (username.length < 4 || username.length > 30) {
+    return 'Username harus terdiri dari 4 sampai 30 karakter.';
   }
-  if (domain === 'gmail.com' || domain === 'googlemail.com') {
-    if (local.length < 6 || local.length > 30) {
-      return 'Username @gmail.com harus 6 sampai 30 karakter.';
-    }
-    if (!/^[a-z0-9.]+$/.test(local)) {
-      return 'Username @gmail.com hanya boleh huruf kecil, angka, dan titik (.).';
-    }
-    if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) {
-      return 'Username @gmail.com tidak boleh diawali/diakhiri titik atau memiliki titik ganda.';
-    }
-    const norm = local.replace(/\./g, '');
-    if (!/[a-z]/.test(norm) || /^([a-z0-9])\1+$/.test(norm) || JUNK_EMAIL_LOCALS.has(norm)) {
-      return 'Gunakan alamat Gmail yang asli dan valid, bukan email asal-asalan.';
-    }
-  } else {
-    if (local.length < 3 || local.length > 64) {
-      return 'Username email minimal 3 karakter sebelum tanda @.';
-    }
-    if (!/^[a-z0-9._-]+$/.test(local) || /^[._-]|[._-]$/.test(local) || /[._-]{2,}/.test(local)) {
-      return 'Format username email tidak valid.';
-    }
-    const norm = local.replace(/[._-]/g, '');
-    if (!/[a-z]/.test(norm) || /^([a-z0-9])\1+$/.test(norm) || JUNK_EMAIL_LOCALS.has(norm)) {
-      return 'Gunakan alamat email yang valid dan asli, bukan email dummy/asal-asalan.';
-    }
+  if (!/^[a-z0-9._-]+$/.test(username)) {
+    return 'Username hanya boleh berisi huruf kecil, angka, titik (.), garis bawah (_), atau tanda hubung (-).';
+  }
+  if (/^[._-]|[._-]$/.test(username) || /[._-]{2,}/.test(username)) {
+    return 'Username tidak boleh diawali/diakhiri simbol atau memiliki simbol beruntun.';
+  }
+  const norm = username.replace(/[._-]/g, '');
+  if (!/[a-z]/.test(norm) || /^([a-z0-9])\1+$/.test(norm) || JUNK_USERNAMES.has(norm)) {
+    return 'Gunakan username resmi yang jelas (contoh: admin_dukcapil), bukan teks asal.';
   }
   return null;
 }

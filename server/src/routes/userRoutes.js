@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const dns = require('node:dns').promises;
 const bcrypt = require('bcryptjs');
 const { db } = require('../db');
+const { encryptPassword, decryptPassword } = require('../passwordVault');
 const {
   requireAuth,
   requireSuperAdmin,
@@ -14,7 +15,7 @@ const router = express.Router();
 
 router.use(requireAuth, requireSuperAdmin);
 
-const JUNK_LOCAL_PARTS = new Set([
+const JUNK_USERNAMES = new Set([
   'test',
   'testing',
   'dummy',
@@ -31,153 +32,47 @@ const JUNK_LOCAL_PARTS = new Set([
   'user123',
 ]);
 
-const BLOCKED_DOMAINS = new Set([
-  'sleman.go.id',
-  'gmal.com',
-  'gamil.com',
-  'gmial.com',
-  'gnail.com',
-  'gmail.co',
-  'yahooo.com',
-  'yaho.com',
-  'outlok.com',
-  'mailinator.com',
-  'tempmail.com',
-  '10minutemail.com',
-  'guerrillamail.com',
-  'yopmail.com',
-  'example.com',
-  'example.org',
-  'test.com',
-  'localhost',
-]);
-
-const TRUSTED_FALLBACK_DOMAINS = new Set([
-  'gmail.com',
-  'googlemail.com',
-  'slemankab.go.id',
-  'kominfo.go.id',
-  'yahoo.com',
-  'yahoo.co.id',
-  'outlook.com',
-  'hotmail.com',
-  'live.com',
-  'icloud.com',
-]);
-
-async function hasActiveMailServer(domain) {
-  if (BLOCKED_DOMAINS.has(domain)) return { ok: false, reason: 'blocked' };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 3500);
-  try {
-    const records = await Promise.race([
-      dns.resolveMx(domain),
-      new Promise((_, reject) => {
-        ctrl.signal.addEventListener('abort', () => reject(new Error('DNS_TIMEOUT')));
-      }),
-    ]);
-    return Array.isArray(records) && records.length > 0
-      ? { ok: true }
-      : { ok: false, reason: 'no_mx' };
-  } catch (err) {
-    if (err?.code === 'ENOTFOUND' || err?.code === 'ENODATA' || err?.code === 'NXDOMAIN') {
-      return { ok: false, reason: 'no_mx' };
-    }
-    return TRUSTED_FALLBACK_DOMAINS.has(domain) || domain.endsWith('.slemankab.go.id')
-      ? { ok: true }
-      : { ok: false, reason: 'dns_unverified' };
-  } finally {
-    clearTimeout(timer);
+async function validateAdminEmail(rawUsername) {
+  const username = String(rawUsername || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '');
+  if (!username) {
+    return { ok: false, error: 'Username pengelola wajib diisi.' };
   }
-}
-
-async function validateAdminEmail(rawEmail) {
-  const email = String(rawEmail || '').trim().toLowerCase();
-  if (!email) {
-    return { ok: false, error: 'Email admin wajib diisi.' };
-  }
-  const parts = email.split('@');
-  if (parts.length !== 2 || !parts[0] || !parts[1]) {
-    return { ok: false, error: 'Format email admin tidak valid.' };
-  }
-  const [local, domain] = parts;
-
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) || domain.includes('..') || domain.startsWith('-')) {
-    return { ok: false, error: `Format domain email "@${domain}" tidak valid.` };
-  }
-
-  if (BLOCKED_DOMAINS.has(domain)) {
+  if (username.includes('@')) {
     return {
       ok: false,
-      error: `Domain "@${domain}" tidak valid atau tidak diizinkan (gunakan penyedia email aktif seperti @gmail.com).`,
+      error: 'Cukup gunakan username tanpa alamat email (contoh: admin_dukcapil).',
+    };
+  }
+  if (username.length < 4 || username.length > 30) {
+    return {
+      ok: false,
+      error: 'Username harus terdiri dari 4 sampai 30 karakter.',
+    };
+  }
+  if (!/^[a-z0-9._-]+$/.test(username)) {
+    return {
+      ok: false,
+      error: 'Username hanya boleh berisi huruf kecil, angka, titik (.), garis bawah (_), atau tanda hubung (-).',
+    };
+  }
+  if (/^[._-]|[._-]$/.test(username) || /[._-]{2,}/.test(username)) {
+    return {
+      ok: false,
+      error: 'Username tidak boleh diawali/diakhiri simbol atau memiliki simbol beruntun.',
+    };
+  }
+  const normalized = username.replace(/[._-]/g, '');
+  if (!/[a-z]/.test(normalized) || /^([a-z0-9])\1+$/.test(normalized) || JUNK_USERNAMES.has(normalized)) {
+    return {
+      ok: false,
+      error: 'Gunakan username resmi yang jelas (contoh: admin_dukcapil), bukan teks asal.',
     };
   }
 
-  if (domain === 'gmail.com' || domain === 'googlemail.com') {
-    if (local.length < 6 || local.length > 30) {
-      return {
-        ok: false,
-        error: 'Username @gmail.com harus terdiri dari 6 sampai 30 karakter.',
-      };
-    }
-    if (!/^[a-z0-9.]+$/.test(local)) {
-      return {
-        ok: false,
-        error: 'Username @gmail.com hanya boleh berisi huruf kecil, angka, dan titik (.).',
-      };
-    }
-    if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) {
-      return {
-        ok: false,
-        error: 'Username @gmail.com tidak boleh diawali/diakhiri titik atau memiliki titik ganda (..).',
-      };
-    }
-    const normalizedGmailLocal = local.replace(/\./g, '');
-    if (
-      !/[a-z]/.test(normalizedGmailLocal) ||
-      /^([a-z0-9])\1+$/.test(normalizedGmailLocal) ||
-      JUNK_LOCAL_PARTS.has(normalizedGmailLocal)
-    ) {
-      return {
-        ok: false,
-        error: 'Gunakan alamat Gmail yang valid dan asli, bukan email dummy/asal-asalan.',
-      };
-    }
-  } else {
-    if (local.length < 3 || local.length > 64) {
-      return {
-        ok: false,
-        error: 'Username email minimal 3 karakter sebelum tanda @.',
-      };
-    }
-    if (!/^[a-z0-9._-]+$/.test(local) || /^[._-]|[._-]$/.test(local) || /[._-]{2,}/.test(local)) {
-      return {
-        ok: false,
-        error: 'Format username email tidak valid.',
-      };
-    }
-    const normalizedLocal = local.replace(/[._-]/g, '');
-    if (
-      !/[a-z]/.test(normalizedLocal) ||
-      /^([a-z0-9])\1+$/.test(normalizedLocal) ||
-      JUNK_LOCAL_PARTS.has(normalizedLocal)
-    ) {
-      return {
-        ok: false,
-        error: 'Gunakan alamat email yang valid dan asli, bukan email dummy/asal-asalan.',
-      };
-    }
-  }
-
-  const mxCheck = await hasActiveMailServer(domain);
-  if (!mxCheck.ok) {
-    return {
-      ok: false,
-      error: `Domain "@${domain}" tidak ditemukan atau tidak memiliki server email aktif (MX record).`,
-    };
-  }
-
-  return { ok: true, email };
+  return { ok: true, email: username, username };
 }
 
 function serializeUserRow(row) {
@@ -186,6 +81,7 @@ function serializeUserRow(row) {
     id: row.id,
     name: row.name,
     email: row.email,
+    current_password: decryptPassword(row.password_enc),
     role: normalizeRole(row.role),
     unit: row.unit,
     assigned_agent_id: row.assigned_agent_id || null,
@@ -200,7 +96,7 @@ function serializeUserRow(row) {
 function getUserRowById(id) {
   return db
     .prepare(
-      `SELECT u.id, u.name, u.email, u.role, u.unit, u.assigned_agent_id, u.is_active, u.created_at,
+      `SELECT u.id, u.name, u.email, u.password_enc, u.role, u.unit, u.assigned_agent_id, u.is_active, u.created_at,
               a.name AS assigned_agent_name, a.opd_name AS assigned_agent_opd, a.slug AS assigned_agent_slug
        FROM users u
        LEFT JOIN agents a ON a.id = u.assigned_agent_id
@@ -212,7 +108,7 @@ function getUserRowById(id) {
 router.get('/', (_req, res) => {
   const rows = db
     .prepare(
-      `SELECT u.id, u.name, u.email, u.role, u.unit, u.assigned_agent_id, u.is_active, u.created_at,
+      `SELECT u.id, u.name, u.email, u.password_enc, u.role, u.unit, u.assigned_agent_id, u.is_active, u.created_at,
               a.name AS assigned_agent_name, a.opd_name AS assigned_agent_opd, a.slug AS assigned_agent_slug
        FROM users u
        LEFT JOIN agents a ON a.id = u.assigned_agent_id
@@ -226,6 +122,7 @@ router.post('/', async (req, res) => {
   const {
     name,
     email,
+    username,
     password,
     role = 'dinas_admin',
     unit = '',
@@ -234,7 +131,7 @@ router.post('/', async (req, res) => {
   } = req.body || {};
 
   const cleanName = String(name || '').trim();
-  const emailCheck = await validateAdminEmail(email);
+  const emailCheck = await validateAdminEmail(username ?? email);
   const cleanPass = String(password || '');
 
   if (role && role !== 'dinas_admin') {
@@ -261,7 +158,7 @@ router.post('/', async (req, res) => {
     .get(cleanEmail);
   if (existingEmail) {
     return res.status(409).json({
-      error: `Email "${cleanEmail}" sudah terdaftar pada akun "${existingEmail.name}". Gunakan email lain.`,
+      error: `Username "${cleanEmail}" sudah terdaftar pada akun "${existingEmail.name}". Gunakan username lain.`,
     });
   }
 
@@ -286,14 +183,16 @@ router.post('/', async (req, res) => {
 
   const id = crypto.randomUUID();
   const hash = bcrypt.hashSync(cleanPass, 10);
+  const enc = encryptPassword(cleanPass);
   db.prepare(
-    `INSERT INTO users (id, name, email, password_hash, role, unit, assigned_agent_id, is_active)
-     VALUES (?, ?, ?, ?, 'dinas_admin', ?, ?, ?)`
+    `INSERT INTO users (id, name, email, password_hash, password_enc, role, unit, assigned_agent_id, is_active)
+     VALUES (?, ?, ?, ?, ?, 'dinas_admin', ?, ?, ?)`
   ).run(
     id,
     cleanName,
     cleanEmail,
     hash,
+    enc,
     String(unit || '').trim() || defaultUnit,
     finalAgentId,
     is_active ? 1 : 0
@@ -311,8 +210,9 @@ router.put('/:id', async (req, res) => {
   const body = req.body || {};
   const nextName = body.name !== undefined ? String(body.name).trim() : existing.name;
   let nextEmail = existing.email.toLowerCase();
-  if (body.email !== undefined) {
-    const emailCheck = await validateAdminEmail(body.email);
+  const incomingIdent = body.username !== undefined ? body.username : body.email;
+  if (incomingIdent !== undefined) {
+    const emailCheck = await validateAdminEmail(incomingIdent);
     if (!emailCheck.ok) {
       return res.status(400).json({ error: emailCheck.error });
     }
@@ -346,23 +246,34 @@ router.put('/:id', async (req, res) => {
       .get(nextEmail, existing.id);
     if (dup) {
       return res.status(409).json({
-        error: `Email "${nextEmail}" sudah digunakan oleh akun "${dup.name}".`,
+        error: `Username "${nextEmail}" sudah digunakan oleh akun "${dup.name}".`,
       });
     }
   }
 
   let nextHash = existing.password_hash;
+  let nextEnc = existing.password_enc || '';
   if (body.password !== undefined && String(body.password).length > 0) {
-    const pwCheck = validatePasswordComplexity(String(body.password), nextEmail);
-    if (!pwCheck.ok) {
-      return res.status(400).json({ error: pwCheck.error });
+    const incomingPass = String(body.password);
+    const sameAsExisting = bcrypt.compareSync(incomingPass, existing.password_hash);
+    if (!sameAsExisting) {
+      const pwCheck = validatePasswordComplexity(incomingPass, nextEmail);
+      if (!pwCheck.ok) {
+        return res.status(400).json({ error: pwCheck.error });
+      }
+      nextHash = bcrypt.hashSync(incomingPass, 10);
     }
-    nextHash = bcrypt.hashSync(String(body.password), 10);
+    nextEnc = encryptPassword(incomingPass);
   }
 
   let finalAgentId = null;
   let fallbackUnit = existing.unit;
-  if (nextRole === 'dinas_admin') {
+  if (nextRole === 'super_admin') {
+    const portalSuper = db
+      .prepare("SELECT id FROM agents WHERE agent_role = 'super' LIMIT 1")
+      .get();
+    finalAgentId = portalSuper?.id || existing.assigned_agent_id || null;
+  } else if (nextRole === 'dinas_admin') {
     const requestedAgentId =
       body.assigned_agent_id !== undefined ? body.assigned_agent_id : existing.assigned_agent_id;
     if (!requestedAgentId) {
@@ -390,12 +301,13 @@ router.put('/:id', async (req, res) => {
 
   db.prepare(
     `UPDATE users
-     SET name = ?, email = ?, password_hash = ?, role = ?, unit = ?, assigned_agent_id = ?, is_active = ?
+     SET name = ?, email = ?, password_hash = ?, password_enc = ?, role = ?, unit = ?, assigned_agent_id = ?, is_active = ?
      WHERE id = ?`
   ).run(
     nextName,
     nextEmail,
     nextHash,
+    nextEnc,
     nextRole,
     nextUnit,
     finalAgentId,

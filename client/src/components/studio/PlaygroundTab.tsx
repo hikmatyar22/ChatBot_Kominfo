@@ -103,6 +103,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
   const [showRawApi, setShowRawApi] = useState(false);
   const [showQuickFaq, setShowQuickFaq] = useState(false);
   const [faqAnswerDraft, setFaqAnswerDraft] = useState('');
+  const [faqError, setFaqError] = useState('');
   const [savingFaq, setSavingFaq] = useState(false);
   const [savedFaqIds, setSavedFaqIds] = useState<Record<string, boolean>>({});
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -197,7 +198,12 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
 
   async function handleSaveQuickFaq(e: React.FormEvent) {
     e.preventDefault();
-    if (!inspectedMsg?.question || !faqAnswerDraft.trim()) return;
+    if (!inspectedMsg?.question) return;
+    if (faqAnswerDraft.trim().length < 10) {
+      setFaqError('Jawaban resmi wajib diisi minimal 10 karakter.');
+      return;
+    }
+    setFaqError('');
     setSavingFaq(true);
     try {
       await apiRequest(`/api/agents/${agent.id}/knowledge/faq`, {
@@ -210,9 +216,11 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
       setSavedFaqIds((prev) => ({ ...prev, [inspectedMsg.id]: true }));
       setShowQuickFaq(false);
       setFaqAnswerDraft('');
-      onNotify?.('Pertanyaan & jawaban resmi berhasil ditambahkan ke FAQ!');
+      setFaqError('');
+      onNotify?.('Pertanyaan & jawaban resmi berhasil ditambahkan ke Tanya Jawab!');
       onKnowledgeAdded?.();
     } catch (err: any) {
+      setFaqError(err.message || 'Gagal menyimpan jawaban resmi.');
       onNotify?.(err.message, 'error');
     } finally {
       setSavingFaq(false);
@@ -235,20 +243,20 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
 
   const providerLabel = (() => {
     if (agent.llm_provider === 'gemini') {
-      return `Gemini (${agent.llm_model || 'auto'})`;
+      return `Gemini (${agent.llm_model || 'otomatis'})`;
     }
     if (agent.llm_provider === 'groq') {
-      return `Groq (${agent.llm_model || 'auto'})`;
+      return `Groq (${agent.llm_model || 'otomatis'})`;
     }
     if (agent.llm_provider === 'ollama') {
       return `Ollama (${agent.llm_model || 'lokal'})`;
     }
-    return 'AI Belum Diatur (Fallback)';
+    return 'AI Belum Diatur';
   })();
 
   const modeLabel =
     agent.llm_provider === 'local_rag'
-      ? 'Fallback Lokal'
+      ? 'Mode Dasar'
       : agent.allow_general_ai
       ? 'Mode Fleksibel'
       : 'Mode Ketat';
@@ -277,12 +285,12 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Left: Chat Simulation (7 cols) */}
-        <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden flex flex-col h-[620px]">
+        <div className="xl:col-span-7 bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden flex flex-col h-[620px]">
           {/* Clean Header */}
-          <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/90 flex items-center justify-between gap-3 shrink-0">
+          <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <div
-                className="w-9 h-9 rounded-xl text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0"
+                className="w-9 h-9 rounded-lg text-white flex items-center justify-center font-bold text-xs shrink-0"
                 style={{ backgroundColor: primaryColor }}
               >
                 {agent.widget_config?.avatarText || 'SD'}
@@ -301,14 +309,14 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
               type="button"
               onClick={resetChat}
               disabled={!hasTested && !loading}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold shrink-0 transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold shrink-0 transition-colors ${
                 hasTested
-                  ? 'bg-white border-[#CBD8EA] text-[#0A3C75] hover:bg-[#EEF4FB] cursor-pointer'
-                  : 'bg-white/70 border-slate-200 text-slate-400 cursor-not-allowed'
+                  ? 'bg-white border-[#0A3C75] text-[#0A3C75] hover:bg-[#EEF4FB] cursor-pointer'
+                  : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
               }`}
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Reset
+              Atur Ulang
             </button>
           </div>
 
@@ -324,7 +332,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
             {agent.agent_role === 'super' && agent.enable_router && (
               <span className="inline-flex items-center gap-1 font-semibold px-2.5 py-0.5 rounded-full bg-[#EEF4FB] border border-[#CBD8EA] text-[#0A3C75]">
                 <GitBranch className="w-3 h-3 shrink-0" />
-                AI Router Aktif
+                Lintas OPD Aktif
               </span>
             )}
           </div>
@@ -379,13 +387,13 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                           {m.meta?.routing?.routed && m.meta.routing.toAgent && (
                             <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF4FB] text-[#0A3C75] border border-[#CBD8EA]">
                               <GitBranch className="w-3 h-3" />
-                              AI Router → {m.meta.routing.toAgent.name}
+                              Dialihkan ke → {m.meta.routing.toAgent.name}
                             </span>
                           )}
                           {m.meta?.toolExecution && (
                             <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF4FB] text-[#0A3C75] border border-[#CBD8EA]">
                               <Plug className="w-3 h-3" />
-                              API Live: {m.meta.toolExecution.toolName}
+                              API Aktif: {m.meta.toolExecution.toolName}
                             </span>
                           )}
                         </div>
@@ -517,17 +525,17 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
         </div>
 
         {/* Right: Answer & Source Inspector (5 cols) */}
-        <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden h-[620px] flex flex-col">
-          <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/90 flex items-center gap-3 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
+        <div className="xl:col-span-5 bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden h-[620px] flex flex-col">
+          <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/80 flex items-center gap-3 shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
               <FileSearch className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900 truncate">
-                Inspektor Jawaban &amp; Sumber
+                Pemeriksa Jawaban &amp; Sumber
               </h3>
               <p className="text-[11.5px] text-slate-500 truncate mt-0.5">
-                Lacak sumber dokumen, API Live, dan jalur AI Router secara transparan
+                Lacak sumber dokumen, integrasi API, dan pengalihan lintas OPD
               </p>
             </div>
           </div>
@@ -556,7 +564,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                   </div>
                   <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#F6F9FC] border border-slate-200/90 text-xs text-slate-600">
                     <GitBranch className="w-3.5 h-3.5 text-[#0A3C75] shrink-0" />
-                    <span>Jejak AI Router &amp; eksekusi API Live</span>
+                    <span>Jejak pengalihan lintas OPD &amp; integrasi API</span>
                   </div>
                 </div>
               </div>
@@ -638,8 +646,8 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                           Belum Ditemukan di Dokumen OPD
                         </div>
                         <p className="text-slate-600 mt-0.5 leading-relaxed">
-                          Chatbot memberi pesan eskalasi dan otomatis mencatat pertanyaan ini ke menu{' '}
-                          <strong>Percakapan &amp; Evaluasi</strong> agar admin dapat menambahkannya.
+                          Chatbot memberi pesan bantuan petugas dan otomatis mencatat pertanyaan ini ke menu{' '}
+                          <strong>Evaluasi &amp; Tanya Jawab</strong> agar admin dapat menambahkannya.
                         </p>
                       </div>
                     </div>
@@ -649,48 +657,64 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                         {savedFaqIds[inspectedMsg.id] ? (
                           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0A3C75]">
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            Sudah ditambahkan ke FAQ — silakan uji ulang pertanyaan ini!
+                            Sudah ditambahkan ke Tanya Jawab — silakan uji ulang pertanyaan ini!
                           </div>
                         ) : !showQuickFaq ? (
                           <button
                             type="button"
                             onClick={() => setShowQuickFaq(true)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75] text-[11px] font-bold cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75] text-[11px] font-bold cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            Tambahkan sebagai FAQ Sekarang
+                            Tambahkan ke Tanya Jawab Sekarang
                           </button>
                         ) : (
-                          <form onSubmit={handleSaveQuickFaq} className="space-y-2">
+                          <form onSubmit={handleSaveQuickFaq} noValidate className="space-y-2">
                             <div className="text-[11px] font-bold text-slate-700">
                               Pertanyaan:{' '}
                               <span className="font-normal text-slate-600">
                                 &ldquo;{inspectedMsg.question}&rdquo;
                               </span>
                             </div>
-                            <textarea
-                              rows={3}
-                              required
-                              value={faqAnswerDraft}
-                              onChange={(e) => setFaqAnswerDraft(e.target.value)}
-                              placeholder="Tulis jawaban resmi OPD untuk pertanyaan ini..."
-                              className="w-full px-3 py-2 text-xs bg-white rounded-xl border border-[#CBD8EA] focus:border-[#0A3C75] outline-none text-slate-800"
-                            />
+                            <div>
+                              <textarea
+                                rows={3}
+                                value={faqAnswerDraft}
+                                onChange={(e) => {
+                                  setFaqAnswerDraft(e.target.value);
+                                  if (faqError) setFaqError('');
+                                }}
+                                placeholder="Tulis jawaban resmi OPD untuk pertanyaan ini..."
+                                className={`w-full px-3 py-2 text-xs bg-white rounded-xl border outline-none text-slate-800 ${
+                                  faqError
+                                    ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                                    : 'border-[#CBD8EA] focus:border-[#0A3C75]'
+                                }`}
+                              />
+                              {faqError && (
+                                <p className="mt-1 text-[11px] font-medium text-red-600">
+                                  {faqError}
+                                </p>
+                              )}
+                            </div>
                             <div className="flex justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => setShowQuickFaq(false)}
+                                onClick={() => {
+                                  setShowQuickFaq(false);
+                                  setFaqError('');
+                                }}
                                 className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-600 cursor-pointer"
                               >
                                 Batal
                               </button>
                               <button
                                 type="submit"
-                                disabled={savingFaq || !faqAnswerDraft.trim()}
+                                disabled={savingFaq}
                                 className="inline-flex items-center gap-1 px-3 py-1 rounded-lg sleman-btn-primary text-[11px] font-bold cursor-pointer disabled:opacity-50"
                               >
                                 <Save className="w-3 h-3" />
-                                {savingFaq ? 'Menyimpan...' : 'Simpan ke FAQ'}
+                                {savingFaq ? 'Menyimpan...' : 'Simpan ke Tanya Jawab'}
                               </button>
                             </div>
                           </form>
@@ -700,12 +724,12 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                   </div>
                 )}
 
-                {/* AI Router Trace */}
+                {/* Cross-OPD Routing Trace */}
                 {activeMeta.routing?.routed && activeMeta.routing.toAgent && (
                   <div className="p-3.5 rounded-xl bg-[#EEF4FB] border border-[#CBD8EA] space-y-1 text-xs text-slate-800">
                     <div className="flex items-center gap-1.5 font-bold text-[#0A3C75]">
                       <GitBranch className="w-3.5 h-3.5" />
-                      Dialihkan oleh AI Router
+                      Dialihkan Lintas OPD
                     </div>
                     <div className="text-[11.5px]">
                       <strong>{activeMeta.routing.fromAgent?.name}</strong> →{' '}
@@ -725,7 +749,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-bold text-[#0A3C75]">
                         <Plug className="w-3.5 h-3.5" />
-                        API Live: {activeMeta.toolExecution.toolName}
+                        API Aktif: {activeMeta.toolExecution.toolName}
                       </span>
                       <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#CBD8EA] text-[#0A3C75]">
                         {activeMeta.toolExecution.method} • HTTP{' '}

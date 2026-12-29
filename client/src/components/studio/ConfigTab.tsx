@@ -1,16 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   Save,
-  Sparkles,
   Cpu,
   RefreshCw,
   CheckCircle2,
   AlertCircle,
   GitBranch,
-  ChevronDown,
-  ChevronUp,
-  SlidersHorizontal,
   ArrowUpRight,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { apiRequest } from '../../api';
 import type { Agent } from '../../types';
@@ -29,45 +27,21 @@ interface LiveModelOption {
   label: string;
 }
 
-const PERSONA_TEMPLATES = [
-  {
-    label: 'Resmi Instansi',
-    tone: 'resmi' as const,
-    prompt:
-      'Anda adalah asisten virtual resmi Pemerintah Kabupaten Sleman. Sampaikan informasi layanan publik secara formal, sopan, jelas, dan hanya berdasarkan dokumen resmi pada basis pengetahuan.',
-  },
-  {
-    label: 'Ramah & Santai',
-    tone: 'ramah' as const,
-    prompt:
-      'Anda adalah SIDA, asisten virtual ramah yang membantu warga Kabupaten Sleman dengan bahasa sehari-hari yang hangat, mudah dipahami, dan terstruktur tanpa mengarang fakta di luar dokumen.',
-  },
-  {
-    label: 'Ringkas & Poin',
-    tone: 'ringkas' as const,
-    prompt:
-      'Anda adalah asisten informasi cepat Diskominfo Sleman. Jawab pertanyaan warga secara singkat, langsung pada inti, dan gunakan poin-poin langkah jika menjelaskan prosedur.',
-  },
-];
-
 const LLM_OPTIONS = [
   {
     id: 'gemini' as const,
-    title: 'Dokumen + Google Gemini',
-    desc: 'Mengambil fakta dari Dokumen & URL kamu, lalu Gemini merangkai jawaban agar luwes & natural.',
-    badge: 'Gratis • Kombinasi RAG',
+    title: 'Google Gemini',
+    desc: 'Jawaban luwes, akurat, dan optimal untuk bahasa Indonesia.',
   },
   {
     id: 'groq' as const,
-    title: 'Dokumen + Groq AI',
-    desc: 'Mengambil fakta dari Dokumen & URL kamu, lalu Groq menjawab super cepat (< 1 detik).',
-    badge: 'Gratis • Super Cepat',
+    title: 'Groq AI',
+    desc: 'Respon sangat cepat (< 1 detik) dengan kuota API gratis.',
   },
   {
     id: 'ollama' as const,
-    title: 'Dokumen + Ollama Lokal',
-    desc: 'Mengambil fakta dari Dokumen & URL kamu, lalu model lokal di server menjawab secara offline.',
-    badge: 'Gratis • Self-Hosted',
+    title: 'Ollama Lokal',
+    desc: 'Berjalan mandiri di server instansi tanpa bergantung cloud.',
   },
 ];
 
@@ -87,19 +61,16 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
   const [form, setForm] = useState({
     agent_role: agent.agent_role || 'specialized',
     enable_router: Boolean(agent.enable_router),
-    routing_keywords: agent.routing_keywords || '',
-    system_prompt: agent.system_prompt,
-    tone: agent.tone,
     llm_provider: savedProvider,
     llm_model: agent.llm_model || '',
     llm_api_key: agent.llm_api_key || '',
     llm_base_url: agent.llm_base_url || '',
     allow_general_ai: Boolean(agent.allow_general_ai),
-    temperature: agent.temperature,
-    fallback_message: agent.fallback_message,
   });
 
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
   // Dynamic live models per provider (fetched straight from Gemini / Groq / Ollama API)
@@ -155,19 +126,16 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
 
   // Re-sync form whenever agent changes or is saved (fixes stale isDirty after saving API key)
   useEffect(() => {
+    setFormError('');
+    setFieldErrors({});
     setForm({
       agent_role: agent.agent_role || 'specialized',
       enable_router: Boolean(agent.enable_router),
-      routing_keywords: agent.routing_keywords || '',
-      system_prompt: agent.system_prompt,
-      tone: agent.tone,
       llm_provider: savedProvider,
       llm_model: agent.llm_model || '',
       llm_api_key: agent.llm_api_key || '',
       llm_base_url: agent.llm_base_url || '',
       allow_general_ai: Boolean(agent.allow_general_ai),
-      temperature: agent.temperature,
-      fallback_message: agent.fallback_message,
     });
   }, [agent.id, agent.updated_at]);
 
@@ -179,6 +147,8 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
   }, [agent.id]);
 
   function selectProvider(provider: 'ollama' | 'gemini' | 'groq') {
+    setFormError('');
+    setFieldErrors({});
     setOllamaResult(null);
     setApiTestResult(null);
     setLiveModels([]);
@@ -265,7 +235,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
     setTestingOllama(true);
     setOllamaResult(null);
     try {
-      const res = await apiRequest<any>('/api/settings/test-ollama', {
+      const res = await apiRequest<any>(`/api/agents/${agent.id}/test-ollama`, {
         method: 'POST',
         body: JSON.stringify({
           ollama_url: form.llm_base_url || 'http://localhost:11434',
@@ -287,18 +257,33 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (
-      (form.llm_provider === 'gemini' || form.llm_provider === 'groq') &&
-      !form.llm_api_key.trim()
-    ) {
-      onNotify(
-        `Silakan isi API Key ${
+    setFormError('');
+    const errs: Record<string, string> = {};
+    if (form.llm_provider === 'gemini' || form.llm_provider === 'groq') {
+      const key = form.llm_api_key.trim();
+      if (!key) {
+        errs.llm_api_key = `Kunci API ${
           form.llm_provider === 'gemini' ? 'Google Gemini' : 'Groq AI'
-        } terlebih dahulu sebelum menyimpan.`,
-        'error'
-      );
-      return;
+        } wajib diisi sebelum menyimpan.`;
+      } else if (!key.startsWith('••••')) {
+        if (form.llm_provider === 'gemini' && !key.startsWith('AIza')) {
+          errs.llm_api_key = 'Format Kunci API Gemini tidak sesuai (harus diawali "AIza...").';
+        } else if (form.llm_provider === 'groq' && !key.startsWith('gsk_')) {
+          errs.llm_api_key = 'Format Kunci API Groq tidak sesuai (harus diawali "gsk_...").';
+        }
+      }
+    } else if (form.llm_provider === 'ollama') {
+      const base = (form.llm_base_url || '').trim();
+      if (!/^https?:\/\/.+/i.test(base)) {
+        errs.llm_base_url = 'Alamat server Ollama wajib diawali http:// atau https:// (contoh: http://localhost:11434).';
+      }
+      if (!form.llm_model.trim()) {
+        errs.llm_model = 'Nama model Ollama wajib diisi atau pilih setelah klik Tes & Muat Model.';
+      }
     }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setSaving(true);
     try {
       const res = await apiRequest<{ agent: Agent }>(`/api/agents/${agent.id}`, {
@@ -306,8 +291,9 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
         body: JSON.stringify(form),
       });
       onUpdated(res.agent);
-      onNotify('Pengaturan AI & routing berhasil disimpan.');
+      onNotify('Pengaturan AI berhasil disimpan.');
     } catch (err: any) {
+      setFormError(err.message || 'Gagal menyimpan pengaturan AI.');
       onNotify(err.message, 'error');
     } finally {
       setSaving(false);
@@ -315,17 +301,11 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
   }
 
   const isDirty =
-    form.agent_role !== (agent.agent_role || 'specialized') ||
     form.enable_router !== Boolean(agent.enable_router) ||
-    form.routing_keywords !== (agent.routing_keywords || '') ||
     form.llm_provider !== savedProvider ||
     form.llm_model !== (agent.llm_model || '') ||
     form.llm_api_key !== (agent.llm_api_key || '') ||
-    form.allow_general_ai !== Boolean(agent.allow_general_ai) ||
-    form.tone !== agent.tone ||
-    form.temperature !== agent.temperature ||
-    form.system_prompt !== agent.system_prompt ||
-    form.fallback_message !== agent.fallback_message;
+    form.allow_general_ai !== Boolean(agent.allow_general_ai);
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -342,19 +322,25 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
   }
 
   return (
-    <form onSubmit={handleSave} className="space-y-5">
+    <form onSubmit={handleSave} noValidate className="space-y-5">
+      {formError && (
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+          <span>{formError}</span>
+        </div>
+      )}
       {/* Card 1: Cara Chatbot Menyusun Jawaban */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden">
-        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/90 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
+      <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
+        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
             <Cpu className="w-4 h-4" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Cara Chatbot Menyusun Jawaban (Berbasis Dokumen &amp; URL Anda)
+              Penyedia Layanan AI
             </h3>
             <p className="text-xs text-slate-500">
-              Semua pilihan selalu mencari informasi dari Dokumen, URL, &amp; FAQ yang Anda unggah. Pilih cara merangkai jawabannya:
+              Pilih mesin AI untuk merangkai jawaban dari basis pengetahuan resmi instansi Anda.
             </p>
           </div>
         </div>
@@ -368,17 +354,16 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => selectProvider(opt.id)}
-                  className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
+                  className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
                     active
                       ? 'border-[#0A3C75] bg-[#EEF4FB] ring-2 ring-[#0A3C75]/15'
                       : 'border-slate-200 hover:border-[#CBD8EA] bg-white'
                   }`}
                 >
-                  <div className="text-xs font-bold text-slate-900">{opt.title}</div>
-                  <span className="inline-block mt-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF4FB] border border-[#CBD8EA] text-[#0A3C75]">
-                    {opt.badge}
-                  </span>
-                  <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+                  <div className="text-[13px] font-extrabold text-slate-900">
+                    {opt.title}
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
                     {opt.desc}
                   </p>
                 </button>
@@ -389,13 +374,13 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
           {/* Cloud Provider Panel (Gemini / Groq) with Live Dynamic Model Dropdown */}
           {(form.llm_provider === 'gemini' || form.llm_provider === 'groq') && (
             <div className="p-4 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
                 <div className="sm:col-span-5">
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="text-xs font-bold text-slate-700">
                       {form.llm_provider === 'gemini'
-                        ? 'Google Gemini API Key (Gratis)'
-                        : 'Groq API Key (Gratis)'}
+                        ? 'Kunci API Google Gemini (Gratis) *'
+                        : 'Kunci API Groq (Gratis) *'}
                     </label>
                     {savedProvider === form.llm_provider && agent.llm_api_key_set && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EEF4FB] text-[#0A3C75] border border-[#CBD8EA]">
@@ -403,22 +388,50 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
                       </span>
                     )}
                   </div>
-                  <input
-                    type="password"
-                    value={form.llm_api_key}
-                    onChange={(e) => setForm({ ...form, llm_api_key: e.target.value })}
-                    onBlur={() => {
-                      if (form.llm_api_key.trim() && !form.llm_api_key.startsWith('••••')) {
-                        loadLiveModels(form.llm_provider as 'gemini' | 'groq', form.llm_api_key);
+                  <div className="relative">
+                    <input
+                      type={showApiKey ? 'text' : 'password'}
+                      value={form.llm_api_key}
+                      onChange={(e) => {
+                        setForm({ ...form, llm_api_key: e.target.value });
+                        if (fieldErrors.llm_api_key) {
+                          setFieldErrors((prev) => ({ ...prev, llm_api_key: '' }));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (form.llm_api_key.trim() && !form.llm_api_key.startsWith('••••')) {
+                          loadLiveModels(form.llm_provider as 'gemini' | 'groq', form.llm_api_key);
+                        }
+                      }}
+                      placeholder={
+                        form.llm_provider === 'gemini'
+                          ? 'Tempel Kunci API Gemini (AIza...)'
+                          : 'Tempel Kunci API Groq (gsk_...)'
                       }
-                    }}
-                    placeholder={
-                      form.llm_provider === 'gemini'
-                        ? 'Tempel API Key Gemini (AIza...)'
-                        : 'Tempel API Key Groq (gsk_...)'
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                  />
+                      className={`w-full pl-3.5 pr-9 py-2 text-sm bg-white rounded-xl border outline-none ${
+                        fieldErrors.llm_api_key
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                          : 'border-slate-300 focus:border-[#0A3C75]'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      aria-label={showApiKey ? 'Sembunyikan kunci API' : 'Lihat kunci API'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0A3C75] cursor-pointer"
+                    >
+                      {showApiKey ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {fieldErrors.llm_api_key && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">
+                      {fieldErrors.llm_api_key}
+                    </p>
+                  )}
                 </div>
 
                 <div className="sm:col-span-4">
@@ -454,7 +467,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
                   </select>
                 </div>
 
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-3 sm:pt-[22px]">
                   <button
                     type="button"
                     onClick={() =>
@@ -491,7 +504,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
                     {!apiTestResult.connected && liveModels.length > 0 && (
                       <div className="mt-1 text-[11px] font-semibold text-slate-700">
                         Dropdown model di atas sudah otomatis diisi dengan{' '}
-                        <strong>{liveModels.length} model aktif</strong> untuk API Key kamu — pilih salah satu lalu klik <strong>Tes &amp; Muat Model</strong> lagi.
+                        <strong>{liveModels.length} model aktif</strong> untuk Kunci API Anda — pilih salah satu lalu klik <strong>Tes &amp; Muat Model</strong> lagi.
                       </div>
                     )}
                   </div>
@@ -552,30 +565,51 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
           {/* Ollama Local Panel */}
           {form.llm_provider === 'ollama' && (
             <div className="p-4 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
                 <div className="sm:col-span-5">
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    URL Server Ollama Lokal
+                    URL Server Ollama Lokal *
                   </label>
                   <input
                     type="text"
                     value={form.llm_base_url || 'http://localhost:11434'}
-                    onChange={(e) =>
-                      setForm({ ...form, llm_base_url: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setForm({ ...form, llm_base_url: e.target.value });
+                      if (fieldErrors.llm_base_url) {
+                        setFieldErrors((prev) => ({ ...prev, llm_base_url: '' }));
+                      }
+                    }}
                     placeholder="http://localhost:11434"
-                    className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                    className={`w-full px-3.5 py-2 text-sm bg-white rounded-xl border outline-none ${
+                      fieldErrors.llm_base_url
+                        ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                        : 'border-slate-300 focus:border-[#0A3C75]'
+                    }`}
                   />
+                  {fieldErrors.llm_base_url && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">
+                      {fieldErrors.llm_base_url}
+                    </p>
+                  )}
                 </div>
                 <div className="sm:col-span-4">
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Model Terpasang di Ollama
+                    Model Terpasang di Ollama *
                   </label>
                   {dropdownModels.length > 0 ? (
                     <select
                       value={form.llm_model}
-                      onChange={(e) => setForm({ ...form, llm_model: e.target.value })}
-                      className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                      onChange={(e) => {
+                        setForm({ ...form, llm_model: e.target.value });
+                        if (fieldErrors.llm_model) {
+                          setFieldErrors((prev) => ({ ...prev, llm_model: '' }));
+                        }
+                      }}
+                      className={`w-full px-3.5 py-2 text-sm bg-white rounded-xl border outline-none ${
+                        fieldErrors.llm_model
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                          : 'border-slate-300 focus:border-[#0A3C75]'
+                      }`}
                     >
                       {dropdownModels.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -587,13 +621,27 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
                     <input
                       type="text"
                       value={form.llm_model}
-                      onChange={(e) => setForm({ ...form, llm_model: e.target.value })}
+                      onChange={(e) => {
+                        setForm({ ...form, llm_model: e.target.value });
+                        if (fieldErrors.llm_model) {
+                          setFieldErrors((prev) => ({ ...prev, llm_model: '' }));
+                        }
+                      }}
                       placeholder="Klik Muat Model atau ketik nama"
-                      className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                      className={`w-full px-3.5 py-2 text-sm bg-white rounded-xl border outline-none ${
+                        fieldErrors.llm_model
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                          : 'border-slate-300 focus:border-[#0A3C75]'
+                      }`}
                     />
                   )}
+                  {fieldErrors.llm_model && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">
+                      {fieldErrors.llm_model}
+                    </p>
+                  )}
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-3 sm:pt-[22px]">
                   <button
                     type="button"
                     onClick={testOllama}
@@ -648,284 +696,111 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
         </div>
       </div>
 
-      {/* Card 2: Peran Chatbot & AI Router (Super Admin Diskominfo only; Admin Dinas gets read-only summary) */}
-      {isSuperAdmin ? (
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden">
-        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/90 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
-            <GitBranch className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Peran Chatbot &amp; AI Router Lintas OPD
-            </h3>
-            <p className="text-xs text-slate-500">
-              Atur apakah chatbot ini menjadi Super Agent (portal utama dengan AI Router) atau Specialized khusus 1 OPD.
-            </p>
-          </div>
-        </div>
-
-        <div className="p-5 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Peran Chatbot
-              </label>
-              <select
-                value={form.agent_role}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    agent_role: e.target.value as 'super' | 'specialized',
-                    enable_router: e.target.value === 'super' ? form.enable_router : false,
-                  })
-                }
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white outline-none"
-              >
-                <option value="super">Super Agent (Portal Utama + AI Router)</option>
-                <option value="specialized">Specialized Agent (Fokus 1 OPD Terisolasi)</option>
-              </select>
+      {/* Card 2: Cakupan Pengetahuan & Pengalihan Lintas OPD */}
+      {form.agent_role === 'super' ? (
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
+          <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
+                <GitBranch className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Cakupan Pengetahuan Lintas OPD (Portal Utama)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Portal Utama secara otomatis dapat mengambil jawaban dari seluruh basis pengetahuan chatbot OPD aktif.
+                </p>
+              </div>
             </div>
-
-            {form.agent_role === 'super' ? (
-              <label className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#F6F9FC] border border-[#CBD8EA] cursor-pointer">
-                <div>
-                  <div className="text-xs font-bold text-slate-900">
-                    Aktifkan AI Router Otomatis
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Arahkan pertanyaan spesialis warga ke chatbot OPD terkait.
-                  </div>
-                </div>
+            {isSuperAdmin && (
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-[#CBD8EA] text-xs font-bold text-[#0A3C75] cursor-pointer shrink-0">
                 <input
                   type="checkbox"
                   checked={form.enable_router}
                   onChange={(e) =>
                     setForm({ ...form, enable_router: e.target.checked })
                   }
-                  className="w-4 h-4 accent-[#0A3C75] cursor-pointer ml-3 shrink-0"
+                  className="w-4 h-4 accent-[#0A3C75] cursor-pointer"
                 />
+                <span>Lintas OPD Aktif</span>
               </label>
-            ) : (
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Kata Kunci Topik OPD (untuk AI Router)
-                </label>
-                <input
-                  type="text"
-                  value={form.routing_keywords}
-                  onChange={(e) =>
-                    setForm({ ...form, routing_keywords: e.target.value })
-                  }
-                  placeholder="Contoh: ppid, wifi padukuhan, informasi publik, spbe"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                />
-              </div>
             )}
           </div>
 
-          {form.agent_role === 'super' &&
-            form.enable_router &&
+          <div className="p-5">
+            {form.enable_router &&
             agent.connected_specialized_agents &&
-            agent.connected_specialized_agents.length > 0 && (
-              <div className="p-4 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-2.5">
+            agent.connected_specialized_agents.length > 0 ? (
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-slate-700">
-                    OPD Terhubung Otomatis ke AI Router ({agent.connected_specialized_agents.length})
+                    Chatbot OPD Terhubung Otomatis ({agent.connected_specialized_agents.length})
                   </span>
                   <span className="text-[11px] text-slate-400">
-                    Klik OPD untuk membuka Studionya
+                    Klik untuk membuka pengaturan OPD
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {agent.connected_specialized_agents.map((opd) => {
-                    const keywords = (opd.routing_keywords || '')
-                      .split(',')
-                      .map((k) => k.trim())
-                      .filter(Boolean);
-                    return (
-                      <button
-                        key={opd.id}
-                        type="button"
-                        onClick={() => onOpenAgent?.(opd.id)}
-                        className="p-3 rounded-xl bg-white border border-[#CBD8EA] hover:border-[#0A3C75] hover:shadow-2xs text-left transition-all cursor-pointer group"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A3C75] truncate">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#0A3C75] shrink-0" />
-                            <span className="truncate">{opd.name}</span>
-                          </span>
-                          <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0A3C75] shrink-0" />
-                        </div>
-                        <div className="mt-1.5 text-[11px] text-slate-500 truncate">
-                          {keywords.length > 0 ? (
-                            <>
-                              <span className="font-semibold text-slate-600">
-                                Kata kunci:
-                              </span>{' '}
-                              {keywords.slice(0, 5).join(', ')}
-                              {keywords.length > 5 ? ` +${keywords.length - 5}` : ''}
-                            </>
-                          ) : (
-                            <span className="text-[#0A3C75] font-semibold">
-                              Belum ada kata kunci topik — klik untuk mengatur
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
+                  {agent.connected_specialized_agents.map((opd) => (
+                    <button
+                      key={opd.id}
+                      type="button"
+                      onClick={() => onOpenAgent?.(opd.id)}
+                      className="p-3 rounded-xl bg-[#F8FAFD] border border-[#CBD8EA] hover:border-[#0A3C75] hover:bg-[#EEF4FB] text-left transition-all cursor-pointer group"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A3C75] truncate">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#0A3C75] shrink-0" />
+                          <span className="truncate">{opd.name}</span>
+                        </span>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0A3C75] shrink-0" />
+                      </div>
+                      <div className="mt-1 text-[11px] text-slate-500 truncate">
+                        {opd.opd_name} • {opd.source_count || 0} materi resmi
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                {form.enable_router
+                  ? 'Belum ada chatbot Khusus OPD aktif yang terhubung. Setelah chatbot OPD ditambahkan, materinya akan otomatis tercakup di sini.'
+                  : 'Pencarian lintas OPD sedang dinonaktifkan. Portal Utama hanya membaca dokumen miliknya sendiri.'}
+              </p>
             )}
+          </div>
         </div>
-      </div>
       ) : (
-        <div className="rounded-2xl border border-[#CBD8EA] bg-[#F6F9FC] px-5 py-4 flex items-start gap-3">
-          <div className="w-8 h-8 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shrink-0 mt-0.5">
+        <div className="rounded-xl border border-[#CBD8EA] bg-[#F6F9FC] px-5 py-4 flex items-start gap-3">
+          <div className="w-8 h-8 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0 mt-0.5">
             <GitBranch className="w-4 h-4" />
           </div>
           <div className="text-xs text-slate-600 leading-relaxed">
             <div className="font-bold text-slate-900">
-              Peran Chatbot:{' '}
+              Cakupan Layanan:{' '}
               <span className="text-[#0A3C75]">
-                {form.agent_role === 'super'
-                  ? 'Super Agent (Portal Utama)'
-                  : 'Specialized Agent (Khusus 1 OPD)'}
+                Chatbot Khusus OPD (Basis Pengetahuan Terisolasi)
               </span>
             </div>
             <p className="mt-0.5 text-[11.5px] text-slate-500">
-              Pengaturan peran AI Router lintas OPD dan kata kunci routing dikelola terpusat oleh Super Admin Diskominfo.
+              Chatbot ini hanya menjawab berdasarkan materi milik {agent.opd_name}. Seluruh materinya otomatis dapat dirujuk oleh Portal Utama Pemkab Sleman.
             </p>
           </div>
         </div>
       )}
 
-      {/* Collapsible Advanced AI Settings */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.03)] overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setShowAdvanced(!showAdvanced)}
-          className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F6F9FC] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5">
-            <SlidersHorizontal className="w-4 h-4 text-[#0A3C75]" />
-            <div>
-              <div className="text-xs font-bold text-slate-800">
-                Pengaturan AI Lanjutan (Opsional)
-              </div>
-              <div className="text-[11px] text-slate-400">
-                Gaya bahasa, instruksi System Prompt, variasi jawaban (Temperature), dan teks fallback
-              </div>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0A3C75]">
-            {showAdvanced ? (
-              <>
-                Sembunyikan <ChevronUp className="w-4 h-4" />
-              </>
-            ) : (
-              <>
-                Tampilkan <ChevronDown className="w-4 h-4" />
-              </>
-            )}
-          </span>
-        </button>
-
-        {showAdvanced && (
-          <div className="p-5 border-t border-slate-200/90 space-y-4 bg-[#F6F9FC]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-bold text-slate-700">
-                Instruksi Persona (System Prompt)
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {PERSONA_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.label}
-                    type="button"
-                    onClick={() =>
-                      setForm({ ...form, tone: tpl.tone, system_prompt: tpl.prompt })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75] cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    {tpl.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <textarea
-              rows={3}
-              value={form.system_prompt}
-              onChange={(e) => setForm({ ...form, system_prompt: e.target.value })}
-              className="w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-            />
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Gaya Bahasa
-                </label>
-                <select
-                  value={form.tone}
-                  onChange={(e) => setForm({ ...form, tone: e.target.value as any })}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white outline-none"
-                >
-                  <option value="ramah">Ramah &amp; Komunikatif</option>
-                  <option value="resmi">Resmi Pemerintahan</option>
-                  <option value="ringkas">Ringkas &amp; Poin Penting</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Variasi Jawaban (Temperature): {form.temperature}
-                </label>
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.1"
-                  value={form.temperature}
-                  onChange={(e) =>
-                    setForm({ ...form, temperature: parseFloat(e.target.value) })
-                  }
-                  className="w-full accent-[#0A3C75] mt-2"
-                />
-                <div className="flex justify-between text-[11px] text-slate-400">
-                  <span>0.0 (Faktual)</span>
-                  <span>1.0 (Luwes)</span>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Pesan Jika Jawaban Belum Tersedia (Fallback Mode Ketat)
-              </label>
-              <input
-                type="text"
-                value={form.fallback_message}
-                onChange={(e) =>
-                  setForm({ ...form, fallback_message: e.target.value })
-                }
-                className="w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
       <div className="flex items-center justify-end gap-3">
         {isDirty && (
-          <span className="text-xs font-semibold text-[#0A3C75] bg-[#F6F9FC] border border-[#CBD8EA] px-3 py-1.5 rounded-xl">
+          <span className="text-xs font-semibold text-[#0A3C75] bg-[#F6F9FC] border border-[#CBD8EA] px-3 py-1.5 rounded-lg">
             Ada perubahan belum disimpan
           </span>
         )}
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl sleman-btn-primary text-sm font-bold disabled:opacity-60 cursor-pointer"
+          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg sleman-btn-primary text-sm font-bold disabled:opacity-60 cursor-pointer"
         >
           <Save className="w-4 h-4" />
           <span>{saving ? 'Menyimpan...' : 'Simpan Pengaturan AI'}</span>

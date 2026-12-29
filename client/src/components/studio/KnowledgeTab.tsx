@@ -21,6 +21,8 @@ import {
   Pencil,
   Save,
   Search,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { apiRequest } from '../../api';
 import type {
@@ -47,32 +49,32 @@ const SOURCE_MODES: Array<{
 }> = [
   {
     id: 'url',
-    label: 'Website URL',
-    hint: 'Ambil teks dari link web',
+    label: 'Tautan Website',
+    hint: 'Baca isi halaman web',
     icon: <Globe className="w-4 h-4" />,
   },
   {
     id: 'file',
-    label: 'Upload Dokumen',
+    label: 'Unggah Dokumen',
     hint: 'PDF, DOCX, TXT, CSV',
     icon: <FileUp className="w-4 h-4" />,
   },
   {
     id: 'faq',
-    label: 'FAQ',
-    hint: 'Tanya-jawab cepat',
+    label: 'Tanya Jawab',
+    hint: 'Pasangan tanya-jawab',
     icon: <HelpCircle className="w-4 h-4" />,
   },
   {
     id: 'text',
-    label: 'Teks / SOP',
-    hint: 'Ketik info manual',
+    label: 'Teks & SOP',
+    hint: 'Ketik informasi manual',
     icon: <FileText className="w-4 h-4" />,
   },
   {
     id: 'api',
-    label: 'API Data Live',
-    hint: 'Data real-time OPD',
+    label: 'Integrasi API',
+    hint: 'Data langsung OPD',
     icon: <Plug className="w-4 h-4" />,
   },
 ];
@@ -90,6 +92,8 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [resyncingAllUrls, setResyncingAllUrls] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{
     type: 'source' | 'api';
@@ -129,8 +133,6 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
   // Document/URL/FAQ/Text forms
   const [urlInput, setUrlInput] = useState('');
   const [urlTitle, setUrlTitle] = useState('');
-  const [crawlDepthLimit, setCrawlDepthLimit] = useState<number>(25);
-  const [includeLinkedDocs, setIncludeLinkedDocs] = useState(true);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileTitle, setFileTitle] = useState('');
   const [faqQuestion, setFaqQuestion] = useState('');
@@ -141,6 +143,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
 
   // API Connector form & test states
   const [showCurlImport, setShowCurlImport] = useState(false);
+  const [showApiToken, setShowApiToken] = useState(false);
   const [curlInput, setCurlInput] = useState('');
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testParamMap, setTestParamMap] = useState<Record<string, string>>({});
@@ -192,10 +195,36 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
 
+  function isLikelyValidUrl(raw: string, requireProtocol = false): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed || /\s/.test(trimmed)) return false;
+    const candidate = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : requireProtocol
+      ? ''
+      : `https://${trimmed}`;
+    if (!candidate) return false;
+    try {
+      const u = new URL(candidate);
+      return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.includes('.');
+    } catch {
+      return false;
+    }
+  }
+
   // --- Handlers for static knowledge sources ---
   async function handleAddUrl(e: React.FormEvent) {
     e.preventDefault();
-    if (!urlInput.trim()) return;
+    setFormError('');
+    const errs: Record<string, string> = {};
+    if (!urlInput.trim()) {
+      errs.urlInput = 'Alamat URL website OPD wajib diisi.';
+    } else if (!isLikelyValidUrl(urlInput)) {
+      errs.urlInput = 'Format alamat URL tidak valid (contoh: https://slemankab.go.id atau kominfo.slemankab.go.id).';
+    }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setSubmitting(true);
     try {
       const res = await apiRequest<{
@@ -207,9 +236,9 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
         body: JSON.stringify({
           url: urlInput.trim(),
           title: urlTitle.trim(),
-          crawlSubpages: crawlDepthLimit > 1,
-          maxPages: crawlDepthLimit,
-          includeDocs: includeLinkedDocs,
+          crawlSubpages: true,
+          maxPages: 25,
+          includeDocs: true,
         }),
       });
       setUrlInput('');
@@ -231,6 +260,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
       await loadAll();
       onChanged();
     } catch (err: any) {
+      setFormError(err.message || 'Gagal membaca alamat website.');
       onNotify(err.message, 'error');
     } finally {
       setSubmitting(false);
@@ -239,7 +269,14 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
 
   async function handleUploadFile(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedFile) return;
+    setFormError('');
+    if (!selectedFile) {
+      setFieldErrors({
+        selectedFile: 'Silakan pilih atau tarik file dokumen (PDF, DOCX, TXT, MD, atau CSV) terlebih dahulu.',
+      });
+      return;
+    }
+    setFieldErrors({});
     setSubmitting(true);
     try {
       const formData = new FormData();
@@ -256,6 +293,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
       await loadAll();
       onChanged();
     } catch (err: any) {
+      setFormError(err.message || 'Gagal mengunggah dokumen.');
       onNotify(err.message, 'error');
     } finally {
       setSubmitting(false);
@@ -264,7 +302,17 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
 
   async function handleAddFaq(e: React.FormEvent) {
     e.preventDefault();
-    if (!faqQuestion.trim() || !faqAnswer.trim()) return;
+    setFormError('');
+    const errs: Record<string, string> = {};
+    if (faqQuestion.trim().length < 5) {
+      errs.faqQuestion = 'Pertanyaan wajib diisi (minimal 5 karakter).';
+    }
+    if (faqAnswer.trim().length < 10) {
+      errs.faqAnswer = 'Jawaban resmi wajib diisi (minimal 10 karakter).';
+    }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setSubmitting(true);
     try {
       await apiRequest(`/api/agents/${agent.id}/knowledge/faq`, {
@@ -277,10 +325,11 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
       setFaqQuestion('');
       setFaqAnswer('');
       ensureNewlyAddedVisible('faq');
-      onNotify('FAQ berhasil ditambahkan!');
+      onNotify('Tanya jawab resmi berhasil ditambahkan!');
       await loadAll();
       onChanged();
     } catch (err: any) {
+      setFormError(err.message || 'Gagal menyimpan tanya jawab.');
       onNotify(err.message, 'error');
     } finally {
       setSubmitting(false);
@@ -298,13 +347,20 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
     const lower = file.name.toLowerCase();
     const okExt = ALLOWED_EXTS.some((ext) => lower.endsWith(ext));
     if (!okExt) {
-      onNotify('Format file tidak didukung. Gunakan PDF, DOCX, TXT, MD, atau CSV.', 'error');
+      setFieldErrors((prev) => ({
+        ...prev,
+        selectedFile: 'Format file tidak didukung. Gunakan PDF, DOCX, TXT, MD, atau CSV.',
+      }));
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      onNotify('Ukuran file melebihi batas maksimal 15 MB.', 'error');
+      setFieldErrors((prev) => ({
+        ...prev,
+        selectedFile: 'Ukuran file melebihi batas maksimal 15 MB.',
+      }));
       return;
     }
+    setFieldErrors((prev) => ({ ...prev, selectedFile: '' }));
     setSelectedFile(file);
   }
 
@@ -397,10 +453,20 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
 
   async function handleAddText(e: React.FormEvent) {
     e.preventDefault();
-    if (!textTitle.trim() || textContent.trim().length < 15) {
-      onNotify('Judul wajib diisi dan isi informasi minimal 15 karakter.', 'error');
-      return;
+    setFormError('');
+    const errs: Record<string, string> = {};
+    if (textTitle.trim().length < 3) {
+      errs.textTitle = 'Judul informasi wajib diisi (minimal 3 karakter).';
     }
+    if (textSourceUrl.trim() && !isLikelyValidUrl(textSourceUrl, true)) {
+      errs.textSourceUrl = 'Link referensi harus diawali http:// atau https:// yang valid.';
+    }
+    if (textContent.trim().length < 15) {
+      errs.textContent = 'Isi informasi / panduan wajib minimal 15 karakter.';
+    }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setSubmitting(true);
     try {
       await apiRequest(`/api/agents/${agent.id}/knowledge/text`, {
@@ -419,6 +485,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
       await loadAll();
       onChanged();
     } catch (err: any) {
+      setFormError(err.message || 'Gagal menyimpan informasi teks.');
       onNotify(err.message, 'error');
     } finally {
       setSubmitting(false);
@@ -521,7 +588,23 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
 
   async function handleAddApi(e: React.FormEvent) {
     e.preventDefault();
-    if (!apiForm.name.trim() || !apiForm.url.trim()) return;
+    setFormError('');
+    const errs: Record<string, string> = {};
+    if (apiForm.name.trim().length < 3) {
+      errs.api_name = 'Nama layanan API wajib diisi (minimal 3 karakter).';
+    }
+    if (!apiForm.trigger_keywords.trim()) {
+      errs.api_keywords = 'Kata kunci pemicu wajib diisi (pisahkan dengan koma).';
+    }
+    if (!apiForm.url.trim() || !isLikelyValidUrl(apiForm.url, true)) {
+      errs.api_url = 'Alamat endpoint API wajib diawali http:// atau https:// yang valid.';
+    }
+    if (apiForm.auth_type !== 'none' && !apiForm.auth_value.trim()) {
+      errs.api_auth_value = 'Token / Kunci API wajib diisi untuk metode autentikasi yang dipilih.';
+    }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setSubmitting(true);
     try {
       await apiRequest(`/api/agents/${agent.id}/connectors`, {
@@ -540,10 +623,11 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
         response_template: '',
       });
       ensureNewlyAddedVisible('api');
-      onNotify('API Data Live berhasil dihubungkan ke chatbot!');
+      onNotify('Integrasi API berhasil dihubungkan ke chatbot!');
       await loadAll();
       onChanged();
     } catch (err: any) {
+      setFormError(err.message || 'Gagal menyimpan integrasi API.');
       onNotify(err.message, 'error');
     } finally {
       setSubmitting(false);
@@ -657,25 +741,25 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
       { label: string; pill: string; iconBox: string; icon: React.ReactNode }
     > = {
       url: {
-        label: 'Website URL',
+        label: 'Tautan Website',
         pill: 'bg-[#EEF4FB] text-[#0A3C75] border-[#CBD8EA]',
         iconBox: 'bg-[#EEF4FB] text-[#0A3C75] border-slate-200/90',
         icon: <Globe className="w-4 h-4" />,
       },
       file: {
-        label: 'Dokumen',
+        label: 'Dokumen Resmi',
         pill: 'bg-[#EEF4FB] text-[#0A3C75] border-[#CBD8EA]',
         iconBox: 'bg-[#EEF4FB] text-[#0A3C75] border-slate-200',
         icon: <FileUp className="w-4 h-4" />,
       },
       faq: {
-        label: 'FAQ',
+        label: 'Tanya Jawab',
         pill: 'bg-[#EEF4FB] text-[#0A3C75] border-[#CBD8EA]',
         iconBox: 'bg-[#EEF4FB] text-[#0A3C75] border-slate-200',
         icon: <HelpCircle className="w-4 h-4" />,
       },
       text: {
-        label: 'Teks / SOP',
+        label: 'Teks & SOP',
         pill: 'bg-[#F6F9FC] text-[#0A3C75] border-[#CBD8EA]',
         iconBox: 'bg-[#F6F9FC] text-[#0A3C75] border-slate-200',
         icon: <FileText className="w-4 h-4" />,
@@ -695,27 +779,31 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* 1. Unified Add Knowledge / API Card (Flat 1-Level — Zero Nested Sub-Tabs) */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden">
-        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
-              <Plus className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Tambah Pengetahuan &amp; Koneksi Data
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Pilih salah satu sumber di bawah — seluruh data terisolasi khusus untuk chatbot ini.
-              </p>
-            </div>
-          </div>
-
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#CBD8EA] text-[11px] font-bold text-[#0A3C75] self-start sm:self-auto shrink-0">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Data Terisolasi • {totalCount} Total Sumber
+      {agent.agent_role === 'super' && (
+        <div className="px-4 py-3 rounded-xl bg-[#EEF4FB] border border-[#CBD8EA] flex items-start gap-2.5 text-xs text-[#0A3C75]">
+          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            <strong>Portal Utama Terpadu:</strong> Chatbot ini secara otomatis dapat mengambil jawaban dari seluruh basis pengetahuan chatbot OPD aktif. Anda tetap dapat menambahkan dokumen atau tautan umum Pemkab Sleman di bawah ini.
           </span>
+        </div>
+      )}
+
+      {/* 1. Unified Add Knowledge / API Card (Flat 1-Level — Zero Nested Sub-Tabs) */}
+      <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
+        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
+            <Plus className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Tambah Materi Pengetahuan &amp; Integrasi API
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {agent.agent_role === 'super'
+                ? 'Tambahkan materi resmi tingkat Pemkab Sleman sebagai pelengkap pengetahuan seluruh OPD.'
+                : 'Pilih salah satu jenis sumber di bawah — seluruh data terisolasi khusus untuk instansi ini.'}
+            </p>
+          </div>
         </div>
 
         <div className="p-5 space-y-4">
@@ -727,7 +815,11 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setMode(opt.id)}
+                  onClick={() => {
+                    setMode(opt.id);
+                    setFormError('');
+                    setFieldErrors({});
+                  }}
                   className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                     active
                       ? 'border-[#0A3C75] bg-[#EEF4FB] ring-2 ring-[#0A3C75]/15'
@@ -761,9 +853,16 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
           </div>
 
           {/* Active Input Form Panel */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#F6F9FC] border border-slate-200/90">
+          <div className="p-4 sm:p-5 rounded-xl bg-[#F6F9FC] border border-slate-200/90 space-y-4">
+            {formError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
+
             {mode === 'url' && (
-              <form onSubmit={handleAddUrl} className="space-y-4">
+              <form onSubmit={handleAddUrl} noValidate className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="md:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -773,10 +872,22 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                       type="text"
                       required
                       value={urlInput}
-                      onChange={(e) => setUrlInput(e.target.value)}
+                      onChange={(e) => {
+                        setUrlInput(e.target.value);
+                        if (fieldErrors.urlInput) setFieldErrors((prev) => ({ ...prev, urlInput: '' }));
+                      }}
                       placeholder="https://slemankab.go.id atau kominfo.slemankab.go.id"
-                      className="w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
+                      className={`w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border outline-none ${
+                        fieldErrors.urlInput
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+                          : 'border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15'
+                      }`}
                     />
+                    {fieldErrors.urlInput && (
+                      <p className="mt-1 text-[11px] font-medium text-red-600">
+                        {fieldErrors.urlInput}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -792,62 +903,25 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-white border border-[#CBD8EA]">
-                    <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                      Cakupan Penelusuran Hyperlink
-                    </label>
-                    <select
-                      value={crawlDepthLimit}
-                      onChange={(e) => setCrawlDepthLimit(Number(e.target.value))}
-                      className="w-full px-3 py-2 text-xs font-semibold bg-[#F6F9FC] rounded-lg border border-slate-300 text-slate-800 focus:border-[#0A3C75] outline-none"
-                    >
-                      <option value={1}>Hanya 1 halaman URL ini</option>
-                      <option value={10}>Standar — jelajahi hingga 10 halaman + sitemap</option>
-                      <option value={25}>Lengkap — jelajahi hingga 25 halaman + sitemap</option>
-                      <option value={50}>Penuh — jelajahi hingga 50 halaman + sitemap</option>
-                    </select>
-                  </div>
-
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-[#CBD8EA] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeLinkedDocs}
-                      onChange={(e) => setIncludeLinkedDocs(e.target.checked)}
-                      className="w-4 h-4 accent-[#0A3C75] mt-0.5 shrink-0 cursor-pointer"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-slate-800">
-                        Ikut baca dokumen PDF / DOCX di dalam hyperlink
-                      </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                        Otomatis mengunduh &amp; membaca tautan file PDF/DOCX (seperti SOP, panduan, atau buku saku) yang ada di halaman tersebut.
-                      </p>
-                    </div>
-                  </label>
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <p className="text-xs text-slate-500">
-                    Crawler menelusuri tautan sub-halaman (hingga 2 tingkat + sitemap), data AJAX dinamis, serta tautan eksternal penting secara otomatis.
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Otomatis menelusuri sub-halaman terkait (hingga 25 halaman + peta situs) serta mengunduh &amp; membaca dokumen PDF/DOCX yang tertaut di dalamnya.
                   </p>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 shrink-0 cursor-pointer"
+                    className="px-5 py-2.5 rounded-lg sleman-btn-primary text-xs font-bold disabled:opacity-60 shrink-0 cursor-pointer"
                   >
                     {submitting
-                      ? crawlDepthLimit > 1
-                        ? `Menjelajahi hingga ${crawlDepthLimit} halaman...`
-                        : 'Mengambil Halaman...'
-                      : 'Ambil & Simpan URL'}
+                      ? 'Menjelajahi website & dokumen...'
+                      : 'Ambil & Simpan Website'}
                   </button>
                 </div>
               </form>
             )}
 
             {mode === 'file' && (
-              <form onSubmit={handleUploadFile} className="space-y-4">
+              <form onSubmit={handleUploadFile} noValidate className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -865,7 +939,9 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                         handleSelectFile(e.dataTransfer.files?.[0] || null);
                       }}
                       className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 border-dashed cursor-pointer transition-colors ${
-                        isDraggingFile
+                        fieldErrors.selectedFile
+                          ? 'bg-red-50/40 border-red-400'
+                          : isDraggingFile
                           ? 'bg-[#EEF4FB] border-[#0A3C75]'
                           : 'bg-white border-[#CBD8EA] hover:border-[#0A3C75]'
                       }`}
@@ -912,6 +988,11 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                         className="hidden"
                       />
                     </label>
+                    {fieldErrors.selectedFile && (
+                      <p className="mt-1 text-[11px] font-medium text-red-600">
+                        {fieldErrors.selectedFile}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -932,7 +1013,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                   </p>
                   <button
                     type="submit"
-                    disabled={submitting || !selectedFile}
+                    disabled={submitting}
                     className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 shrink-0 cursor-pointer"
                   >
                     {submitting ? 'Membaca Dokumen...' : 'Unggah & Simpan Dokumen'}
@@ -942,7 +1023,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
             )}
 
             {mode === 'faq' && (
-              <form onSubmit={handleAddFaq} className="space-y-4">
+              <form onSubmit={handleAddFaq} noValidate className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
                     Pertanyaan yang Sering Ditanyakan Warga *
@@ -951,10 +1032,22 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                     type="text"
                     required
                     value={faqQuestion}
-                    onChange={(e) => setFaqQuestion(e.target.value)}
+                    onChange={(e) => {
+                      setFaqQuestion(e.target.value);
+                      if (fieldErrors.faqQuestion) setFieldErrors((prev) => ({ ...prev, faqQuestion: '' }));
+                    }}
                     placeholder="Contoh: Bagaimana cara mengurus perizinan berusaha NIB di Sleman?"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
+                    className={`w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border outline-none ${
+                      fieldErrors.faqQuestion
+                        ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+                        : 'border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15'
+                    }`}
                   />
+                  {fieldErrors.faqQuestion && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">
+                      {fieldErrors.faqQuestion}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -964,10 +1057,22 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                     rows={3}
                     required
                     value={faqAnswer}
-                    onChange={(e) => setFaqAnswer(e.target.value)}
+                    onChange={(e) => {
+                      setFaqAnswer(e.target.value);
+                      if (fieldErrors.faqAnswer) setFieldErrors((prev) => ({ ...prev, faqAnswer: '' }));
+                    }}
                     placeholder="Tuliskan jawaban resmi yang jelas dan mudah dipahami warga..."
-                    className="w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
+                    className={`w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border outline-none ${
+                      fieldErrors.faqAnswer
+                        ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+                        : 'border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15'
+                    }`}
                   />
+                  {fieldErrors.faqAnswer && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">
+                      {fieldErrors.faqAnswer}
+                    </p>
+                  )}
                 </div>
                 <div className="flex justify-end">
                   <button
@@ -975,14 +1080,14 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                     disabled={submitting}
                     className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 cursor-pointer"
                   >
-                    {submitting ? 'Menyimpan...' : 'Simpan FAQ'}
+                    {submitting ? 'Menyimpan...' : 'Simpan Tanya Jawab'}
                   </button>
                 </div>
               </form>
             )}
 
             {mode === 'text' && (
-              <form onSubmit={handleAddText} className="space-y-4">
+              <form onSubmit={handleAddText} noValidate className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -992,10 +1097,22 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                       type="text"
                       required
                       value={textTitle}
-                      onChange={(e) => setTextTitle(e.target.value)}
+                      onChange={(e) => {
+                        setTextTitle(e.target.value);
+                        if (fieldErrors.textTitle) setFieldErrors((prev) => ({ ...prev, textTitle: '' }));
+                      }}
                       placeholder="Contoh: Jadwal Pelayanan Mobil Keliling Bulan Ini"
-                      className="w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
+                      className={`w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border outline-none ${
+                        fieldErrors.textTitle
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+                          : 'border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15'
+                      }`}
                     />
+                    {fieldErrors.textTitle && (
+                      <p className="mt-1 text-[11px] font-medium text-red-600">
+                        {fieldErrors.textTitle}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -1004,10 +1121,22 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                     <input
                       type="url"
                       value={textSourceUrl}
-                      onChange={(e) => setTextSourceUrl(e.target.value)}
+                      onChange={(e) => {
+                        setTextSourceUrl(e.target.value);
+                        if (fieldErrors.textSourceUrl) setFieldErrors((prev) => ({ ...prev, textSourceUrl: '' }));
+                      }}
                       placeholder="https://slemankab.go.id/..."
-                      className="w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
+                      className={`w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border outline-none ${
+                        fieldErrors.textSourceUrl
+                          ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+                          : 'border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15'
+                      }`}
                     />
+                    {fieldErrors.textSourceUrl && (
+                      <p className="mt-1 text-[11px] font-medium text-red-600">
+                        {fieldErrors.textSourceUrl}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div>
@@ -1017,7 +1146,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                     </label>
                     <span
                       className={`text-[11px] font-semibold ${
-                        textContent.trim().length < 15 ? 'text-[#0A3C75]' : 'text-[#0A3C75]'
+                        fieldErrors.textContent ? 'text-red-600' : 'text-[#0A3C75]'
                       }`}
                     >
                       {textContent.trim().length} karakter (min. 15)
@@ -1027,10 +1156,22 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                     rows={4}
                     required
                     value={textContent}
-                    onChange={(e) => setTextContent(e.target.value)}
+                    onChange={(e) => {
+                      setTextContent(e.target.value);
+                      if (fieldErrors.textContent) setFieldErrors((prev) => ({ ...prev, textContent: '' }));
+                    }}
                     placeholder="Tempelkan isi pengumuman, panduan layanan, alamat kantor, syarat berkas, atau SOP di sini..."
-                    className="w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
+                    className={`w-full px-3.5 py-2.5 text-sm bg-white rounded-xl border outline-none ${
+                      fieldErrors.textContent
+                        ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+                        : 'border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15'
+                    }`}
                   />
+                  {fieldErrors.textContent && (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">
+                      {fieldErrors.textContent}
+                    </p>
+                  )}
                 </div>
                 <div className="flex justify-end">
                   <button
@@ -1048,15 +1189,15 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-slate-600">
-                    Hubungkan endpoint API milik OPD agar chatbot bisa mengambil data real-time (misal cek status tiket atau antrean).
+                    Hubungkan endpoint API milik OPD agar chatbot bisa mengambil data langsung (misal cek status tiket atau antrean).
                   </p>
                   <button
                     type="button"
                     onClick={() => setShowCurlImport(!showCurlImport)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75] text-xs font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75] text-xs font-bold cursor-pointer"
                   >
                     <Terminal className="w-3.5 h-3.5" />
-                    {showCurlImport ? 'Tutup Import cURL' : 'Import dari cURL'}
+                    {showCurlImport ? 'Tutup Impor cURL' : 'Impor dari cURL'}
                   </button>
                 </div>
 
@@ -1076,7 +1217,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                       <button
                         type="button"
                         onClick={handleParseCurl}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#0A3C75] hover:bg-[#EEF4FB]0 text-white text-xs font-bold cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-lg bg-[#0A3C75] hover:bg-[#082F5E] text-white text-xs font-bold cursor-pointer transition-colors"
                       >
                         Ekstrak ke Form
                       </button>
@@ -1084,7 +1225,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                   </div>
                 )}
 
-                <form onSubmit={handleAddApi} className="space-y-3.5">
+                <form onSubmit={handleAddApi} noValidate className="space-y-3.5">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1094,10 +1235,22 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                         type="text"
                         required
                         value={apiForm.name}
-                        onChange={(e) => setApiForm({ ...apiForm, name: e.target.value })}
-                        placeholder="Contoh: Cek Jadwal Layanan Keliling"
-                        className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                        onChange={(e) => {
+                          setApiForm({ ...apiForm, name: e.target.value });
+                          if (fieldErrors.api_name) setFieldErrors((prev) => ({ ...prev, api_name: '' }));
+                        }}
+                        placeholder="Cek Status Tiket Lapor Sleman"
+                        className={`w-full px-3.5 py-2 text-sm bg-white rounded-xl border outline-none ${
+                          fieldErrors.api_name
+                            ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                            : 'border-slate-300 focus:border-[#0A3C75]'
+                        }`}
                       />
+                      {fieldErrors.api_name && (
+                        <p className="mt-1 text-[11px] font-medium text-red-600">
+                          {fieldErrors.api_name}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1107,19 +1260,29 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                         type="text"
                         required
                         value={apiForm.trigger_keywords}
-                        onChange={(e) =>
-                          setApiForm({ ...apiForm, trigger_keywords: e.target.value })
-                        }
+                        onChange={(e) => {
+                          setApiForm({ ...apiForm, trigger_keywords: e.target.value });
+                          if (fieldErrors.api_keywords) setFieldErrors((prev) => ({ ...prev, api_keywords: '' }));
+                        }}
                         placeholder="cek status, antrean, nomor tiket"
-                        className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                        className={`w-full px-3.5 py-2 text-sm bg-white rounded-xl border outline-none ${
+                          fieldErrors.api_keywords
+                            ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                            : 'border-slate-300 focus:border-[#0A3C75]'
+                        }`}
                       />
+                      {fieldErrors.api_keywords && (
+                        <p className="mt-1 text-[11px] font-medium text-red-600">
+                          {fieldErrors.api_keywords}
+                        </p>
+                      )}
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                     <div className="md:col-span-2">
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Method
+                        Metode
                       </label>
                       <select
                         value={apiForm.method}
@@ -1137,16 +1300,28 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                     </div>
                     <div className="md:col-span-7">
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        URL Endpoint API *
+                        Alamat Endpoint API *
                       </label>
                       <input
                         type="url"
                         required
                         value={apiForm.url}
-                        onChange={(e) => setApiForm({ ...apiForm, url: e.target.value })}
+                        onChange={(e) => {
+                          setApiForm({ ...apiForm, url: e.target.value });
+                          if (fieldErrors.api_url) setFieldErrors((prev) => ({ ...prev, api_url: '' }));
+                        }}
                         placeholder="https://api.slemankab.go.id/v1/..."
-                        className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                        className={`w-full px-3.5 py-2 text-sm bg-white rounded-xl border outline-none ${
+                          fieldErrors.api_url
+                            ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                            : 'border-slate-300 focus:border-[#0A3C75]'
+                        }`}
                       />
+                      {fieldErrors.api_url && (
+                        <p className="mt-1 text-[11px] font-medium text-red-600">
+                          {fieldErrors.api_url}
+                        </p>
+                      )}
                     </div>
                     <div className="md:col-span-3">
                       <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1158,68 +1333,142 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                         onChange={(e) =>
                           setApiForm({ ...apiForm, param_name: e.target.value })
                         }
-                        placeholder="Misal: kode"
+                        placeholder="kode"
                         className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div
+                    className={`grid grid-cols-1 gap-3 ${
+                      apiForm.auth_type !== 'none' ? 'md:grid-cols-3' : 'md:grid-cols-2'
+                    }`}
+                  >
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
                         Autentikasi API
                       </label>
                       <select
                         value={apiForm.auth_type}
-                        onChange={(e) =>
-                          setApiForm({ ...apiForm, auth_type: e.target.value as any })
-                        }
+                        onChange={(e) => {
+                          const nextAuth = e.target.value as 'none' | 'bearer' | 'api_key';
+                          setApiForm({
+                            ...apiForm,
+                            auth_type: nextAuth,
+                            auth_value: nextAuth === 'none' ? '' : apiForm.auth_value,
+                          });
+                          if (nextAuth === 'none' && fieldErrors.api_auth_value) {
+                            setFieldErrors((prev) => ({ ...prev, api_auth_value: '' }));
+                          }
+                        }}
                         className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none"
                       >
-                        <option value="none">Tanpa Auth (Publik)</option>
+                        <option value="none">Tanpa Autentikasi (Publik)</option>
                         <option value="bearer">Bearer Token</option>
                         <option value="api_key">Header X-API-Key</option>
                       </select>
                     </div>
-                    <div className="md:col-span-2">
+
+                    {apiForm.auth_type !== 'none' && (
+                      <div className="md:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Token / Kunci API *
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showApiToken ? 'text' : 'password'}
+                            required
+                            value={apiForm.auth_value}
+                            onChange={(e) => {
+                              setApiForm({ ...apiForm, auth_value: e.target.value });
+                              if (fieldErrors.api_auth_value) {
+                                setFieldErrors((prev) => ({ ...prev, api_auth_value: '' }));
+                              }
+                            }}
+                            placeholder={
+                              apiForm.auth_type === 'bearer'
+                                ? 'Masukkan Bearer Token...'
+                                : 'Masukkan nilai X-API-Key...'
+                            }
+                            className={`w-full pl-3.5 pr-9 py-2 text-sm bg-white rounded-xl border outline-none ${
+                              fieldErrors.api_auth_value
+                                ? 'border-red-400 bg-red-50/30 focus:border-red-500'
+                                : 'border-slate-300 focus:border-[#0A3C75]'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowApiToken((v) => !v)}
+                            aria-label={
+                              showApiToken
+                                ? 'Sembunyikan token API'
+                                : 'Lihat token API'
+                            }
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0A3C75] cursor-pointer"
+                          >
+                            {showApiToken ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                        {fieldErrors.api_auth_value && (
+                          <p className="mt-1 text-[11px] font-medium text-red-600">
+                            {fieldErrors.api_auth_value}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {apiForm.auth_type === 'none' && (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Format Jawaban (Opsional — {'{{field}}'} JSON)
+                        </label>
+                        <input
+                          type="text"
+                          value={apiForm.response_template}
+                          onChange={(e) =>
+                            setApiForm({
+                              ...apiForm,
+                              response_template: e.target.value,
+                            })
+                          }
+                          placeholder="Status {{kode}}: **{{status}}** — {{instansi}}"
+                          className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {apiForm.auth_type !== 'none' && (
+                    <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Token / API Key (Opsional)
+                        Format Jawaban ke Warga (Opsional — pakai {'{{field}}'} dari JSON)
                       </label>
                       <input
-                        type="password"
-                        disabled={apiForm.auth_type === 'none'}
-                        value={apiForm.auth_value}
+                        type="text"
+                        value={apiForm.response_template}
                         onChange={(e) =>
-                          setApiForm({ ...apiForm, auth_value: e.target.value })
+                          setApiForm({ ...apiForm, response_template: e.target.value })
                         }
-                        placeholder="Kosongkan jika API publik"
-                        className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 outline-none disabled:bg-slate-100"
+                        placeholder="Status tiket {{kode}} ({{judul}}): **{{status}}** — {{instansi}}"
+                        className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
                       />
                     </div>
-                  </div>
+                  )}
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Format Jawaban ke Warga (Opsional — pakai {'{{field}}'} dari JSON)
-                    </label>
-                    <input
-                      type="text"
-                      value={apiForm.response_template}
-                      onChange={(e) =>
-                        setApiForm({ ...apiForm, response_template: e.target.value })
-                      }
-                      placeholder="Contoh: Status tiket {{kode}} ({{judul}}): **{{status}}** — {{instansi}}"
-                      className="w-full px-3.5 py-2 text-sm bg-white rounded-xl border border-slate-300 focus:border-[#0A3C75] outline-none"
-                    />
-                  </div>
-
-                  <div className="flex justify-end">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                    <p className="text-[11px] text-slate-500">
+                      Kosongkan Format Jawaban bila ingin sistem menampilkan seluruh data JSON secara otomatis.
+                    </p>
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 cursor-pointer"
+                      className="px-5 py-2.5 rounded-lg sleman-btn-primary text-xs font-bold disabled:opacity-60 cursor-pointer shrink-0"
                     >
-                      {submitting ? 'Menyimpan...' : 'Simpan Koneksi API Live'}
+                      {submitting ? 'Menyimpan...' : 'Simpan Integrasi API'}
                     </button>
                   </div>
                 </form>
@@ -1230,19 +1479,19 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
       </div>
 
       {/* 2. Unified Saved Knowledge & API List */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden">
-        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/90 space-y-3">
+      <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
+        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#0A3C75] text-white flex items-center justify-center shadow-xs shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
                 <BookOpen className="w-4 h-4" />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Daftar Pengetahuan &amp; API Aktif ({visibleCount})
+                  Daftar Materi &amp; Integrasi API ({visibleCount})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Semua dokumen, URL, FAQ, dan koneksi API live yang dipakai oleh {agent.name}.
+                  Seluruh tautan website, dokumen resmi, tanya jawab, teks SOP, dan API milik {agent.name}.
                 </p>
               </div>
             </div>
@@ -1289,11 +1538,11 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
               {(
                 [
                   { id: 'all', label: 'Semua' },
-                  { id: 'url', label: 'URL' },
+                  { id: 'url', label: 'Website' },
                   { id: 'file', label: 'Dokumen' },
-                  { id: 'faq', label: 'FAQ' },
+                  { id: 'faq', label: 'Tanya Jawab' },
                   { id: 'text', label: 'Teks' },
-                  { id: 'api', label: 'API Live' },
+                  { id: 'api', label: 'API' },
                 ] as const
               ).map((f) => (
                 <button

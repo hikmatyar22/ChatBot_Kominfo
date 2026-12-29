@@ -144,6 +144,36 @@ router.get('/overview', requireAuth, (req, res) => {
     .all(...p)
     .map((r) => ({ ...r }));
 
+  const sourceTypeRows = db
+    .prepare(
+      `SELECT type, COUNT(*) AS cnt
+       FROM knowledge_sources
+       ${wAgent}
+       GROUP BY type`
+    )
+    .all(...p);
+  const sourceBreakdown = { url: 0, file: 0, faq: 0, text: 0 };
+  for (const r of sourceTypeRows) {
+    if (Object.prototype.hasOwnProperty.call(sourceBreakdown, r.type)) {
+      sourceBreakdown[r.type] = Number(r.cnt || 0);
+    }
+  }
+
+  const superAdminCount = db
+    .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role IN ('super_admin', 'admin') AND is_active = 1")
+    .get().cnt;
+  const dinasAdminCount = isSuper
+    ? db
+        .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'dinas_admin' AND is_active = 1")
+        .get().cnt
+    : db
+        .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'dinas_admin' AND is_active = 1 AND assigned_agent_id = ?")
+        .get(scopedAgentId).cnt;
+
+  const readyAgents = agentsSummary.filter(
+    (a) => a.status === 'active' && (a.source_count || 0) > 0
+  ).length;
+
   const dailyStats = buildLast7DaysStats(scopedAgentId);
   const settings = getGlobalSettings();
 
@@ -160,6 +190,12 @@ router.get('/overview', requireAuth, (req, res) => {
       totalAssistantMsgs,
       answerRate,
       openMissingQuestions,
+    },
+    sourceBreakdown,
+    governance: {
+      superAdminCount,
+      dinasAdminCount,
+      readyAgents,
     },
     activeProvider: settings.llm_provider,
     dailyStats,

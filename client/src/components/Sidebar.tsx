@@ -9,7 +9,6 @@ import {
   Cpu,
   Palette,
   FlaskConical,
-  KeyRound,
   LogOut,
   X,
 } from 'lucide-react';
@@ -32,7 +31,6 @@ interface SidebarProps {
   onNavigate: (route: NavRoute) => void;
   onNavigateStudioTab: (tab: StudioTab) => void;
   onLogout: () => void;
-  onChangePassword: () => void;
   openMissingCount: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -47,7 +45,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNavigate,
   onNavigateStudioTab,
   onLogout,
-  onChangePassword,
   openMissingCount,
   mobileOpen,
   onCloseMobile,
@@ -79,12 +76,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       tab: 'widget_embed',
-      label: 'Tampilan & Embed',
+      label: 'Tampilan & Pasang Web',
       icon: <Palette className="w-[17px] h-[17px]" />,
     },
     {
       tab: 'playground',
-      label: 'Uji Coba Chat',
+      label: 'Uji Coba Percakapan',
       icon: <FlaskConical className="w-[17px] h-[17px]" />,
     },
   ];
@@ -102,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'evaluation',
-      label: 'Evaluasi & FAQ',
+      label: 'Evaluasi & Tanya Jawab',
       icon: <AlertCircle className="w-[17px] h-[17px]" />,
       badge: openMissingCount > 0 ? openMissingCount : undefined,
     },
@@ -139,8 +136,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       key={key}
       type="button"
       disabled={disabled}
+      title={
+        disabled
+          ? 'Tambahkan layanan chatbot terlebih dahulu untuk membuka menu ini'
+          : undefined
+      }
       onClick={onClick}
-      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-all cursor-pointer disabled:opacity-45 ${
+      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
         active
           ? 'bg-white text-[#0A3C75] font-bold shadow-[0_6px_18px_rgba(4,24,54,0.24)]'
           : 'text-slate-100/90 hover:bg-white/10 hover:text-white font-medium'
@@ -172,28 +174,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const sidebarContent = (
     <div className="w-[264px] sleman-sidebar-bg text-white flex flex-col h-full shadow-[4px_0_20px_rgba(12,86,172,0.14)]">
-      {/* Official Pemkab Sleman Brand Header */}
-      <div className="px-4 pt-4 pb-4 border-b border-white/12 flex items-center justify-between gap-2 shrink-0">
+      {/* Official Diskominfo Kabupaten Sleman Brand Header */}
+      <div className="px-4 py-4 border-b border-white/12 flex items-center justify-between gap-2.5 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-11 rounded-xl bg-white p-1 shadow-md flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-white p-1.5 shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
             <img
               src="/logo-sleman.jpg"
               alt="Lambang Kabupaten Sleman"
               className="w-full h-full object-contain"
             />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-[17px] tracking-tight leading-none text-white">
-                SIDA
-              </span>
-              <span className="text-[9px] font-extrabold tracking-wider px-1.5 py-0.5 rounded bg-white/15 text-white border border-white/25">
-                PEMKAB SLEMAN
-              </span>
-            </div>
-            <p className="text-[10.5px] text-slate-200/85 mt-1 truncate">
-              Diskominfo • Sleman Sembada
-            </p>
+          <div className="min-w-0 font-extrabold text-[12px] uppercase tracking-[0.03em] leading-[1.25] text-white">
+            <div>DINAS KOMUNIKASI</div>
+            <div>DAN INFORMATIKA</div>
+            <div>KABUPATEN SLEMAN</div>
           </div>
         </div>
 
@@ -237,13 +231,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="h-px bg-white/15 flex-1" />
           </div>
           <nav className="space-y-1">
-            {renderNavPill({
-              key: 'agents',
-              active: currentRoute === 'agents',
-              icon: <Bot className="w-[17px] h-[17px]" />,
-              label: isSuperAdmin ? 'Chatbot & Pengelola' : 'Chatbot Instansi',
-              onClick: () => handleSelectRoute('agents'),
-            })}
+            {isSuperAdmin &&
+              renderNavPill({
+                key: 'agents',
+                active: currentRoute === 'agents',
+                icon: <Bot className="w-[17px] h-[17px]" />,
+                label: 'Chatbot & Pengelola',
+                onClick: () => handleSelectRoute('agents'),
+              })}
             {studioItems.map((item) =>
               renderNavPill({
                 key: `studio-${item.tab}`,
@@ -258,11 +253,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </nav>
         </div>
 
-        {/* Group 3: Monitoring */}
+        {/* Group 3: Pemantauan */}
         <div>
           <div className="px-1.5 mb-1.5 flex items-center gap-2">
             <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-100/75 shrink-0">
-              Monitoring
+              Pemantauan
             </span>
             <div className="h-px bg-white/15 flex-1" />
           </div>
@@ -300,27 +295,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              onChangePassword();
-              onCloseMobile();
-            }}
-            className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold transition-colors cursor-pointer"
-          >
-            <KeyRound className="w-3.5 h-3.5 shrink-0" />
-            <span>Ganti Sandi</span>
-          </button>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-white hover:bg-[#EEF4FB] text-[#0A3C75] text-[11px] font-bold transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5 shrink-0" />
-            <span>Keluar</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-[#EEF4FB] text-[#0A3C75] text-xs font-bold transition-colors cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5 shrink-0" />
+          <span>Keluar</span>
+        </button>
       </div>
     </div>
   );

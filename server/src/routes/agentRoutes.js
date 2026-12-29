@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { db } = require('../db');
+const { encryptPassword } = require('../passwordVault');
 const {
   requireAuth,
   requireSuperAdmin,
@@ -158,7 +159,7 @@ router.post('/', requireAuth, requireSuperAdmin, async (req, res) => {
       .get(emailCheck.email);
     if (dupEmail) {
       return res.status(409).json({
-        error: `Email "${emailCheck.email}" sudah terdaftar pada akun "${dupEmail.name}". Gunakan email lain.`,
+        error: `Username "${emailCheck.email}" sudah terdaftar pada akun "${dupEmail.name}". Gunakan username lain.`,
       });
     }
     adminPayload = {
@@ -166,6 +167,7 @@ router.post('/', requireAuth, requireSuperAdmin, async (req, res) => {
       name: cleanAdminName,
       email: emailCheck.email,
       password_hash: bcrypt.hashSync(cleanPass, 10),
+      password_enc: encryptPassword(cleanPass),
       unit: cleanOpd,
     };
   }
@@ -227,13 +229,14 @@ router.post('/', requireAuth, requireSuperAdmin, async (req, res) => {
 
     if (adminPayload) {
       db.prepare(
-        `INSERT INTO users (id, name, email, password_hash, role, unit, assigned_agent_id, is_active)
-         VALUES (?, ?, ?, ?, 'dinas_admin', ?, ?, 1)`
+        `INSERT INTO users (id, name, email, password_hash, password_enc, role, unit, assigned_agent_id, is_active)
+         VALUES (?, ?, ?, ?, ?, 'dinas_admin', ?, ?, 1)`
       ).run(
         adminPayload.id,
         adminPayload.name,
         adminPayload.email,
         adminPayload.password_hash,
+        adminPayload.password_enc,
         adminPayload.unit,
         id
       );
@@ -450,8 +453,8 @@ router.post('/:id/duplicate', requireAuth, requireSuperAdmin, (req, res) => {
     newName,
     src.opd_name,
     src.description || '',
-    src.agent_role || 'specialized',
-    src.enable_router ? 1 : 0,
+    'specialized',
+    0,
     src.routing_keywords || '',
     src.system_prompt || '',
     src.tone || 'ramah',
@@ -597,6 +600,55 @@ router.post('/:id/fetch-models', requireAuth, requireAgentAccess('id'), async (r
         err.name === 'AbortError'
           ? 'Waktu koneksi habis (timeout).'
           : err.message,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+// Test Ollama local connection & list installed models (accessible by both Super Admin & assigned OPD Admin)
+router.post('/:id/test-ollama', requireAuth, requireAgentAccess('id'), async (req, res) => {
+  const existing = req.targetAgent;
+  const baseUrl = String(
+    req.body?.ollama_url || existing.llm_base_url || 'http://localhost:11434'
+  )
+    .trim()
+    .replace(/\/+$/, '');
+
+  if (!/^https?:\/\/.+/i.test(baseUrl)) {
+    return res.status(400).json({
+      connected: false,
+      models: [],
+      error: 'URL server Ollama wajib diawali http:// atau https://.',
+    });
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(`${baseUrl}/api/tags`, { signal: controller.signal });
+    if (!response.ok) {
+      return res.json({
+        connected: false,
+        models: [],
+        error: `Ollama merespons dengan status HTTP ${response.status}.`,
+      });
+    }
+    const data = await response.json();
+    const models = (data.models || []).map((m) => m.name);
+    return res.json({
+      connected: true,
+      models,
+      message:
+        models.length > 0
+          ? `Terhubung ke Ollama lokal. Ditemukan ${models.length} model siap pakai.`
+          : 'Terhubung ke Ollama, namun belum ada model yang terpasang (jalankan: ollama pull llama3.2).',
+    });
+  } catch {
+    return res.json({
+      connected: false,
+      models: [],
+      error: `Tidak dapat menjangkau Ollama di ${baseUrl}. Pastikan layanan Ollama aktif di server.`,
     });
   } finally {
     clearTimeout(timer);

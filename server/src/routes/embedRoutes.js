@@ -12,6 +12,21 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function safeJsonForScript(val) {
+  return JSON.stringify(val)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function safeHexColor(raw, fallback = '#0A3C75') {
+  return /^#[0-9a-fA-F]{3,8}$/.test(String(raw || '').trim())
+    ? String(raw).trim()
+    : fallback;
+}
+
 /**
  * Serves the universal self-hosted floating chat widget script.
  * Usage on any Pemkab/OPD website:
@@ -413,14 +428,20 @@ router.get('/embed/:slug', (req, res) => {
     return res.status(404).send('<h3>Chatbot SIDA tidak ditemukan.</h3>');
   }
 
+  // If chatbot is disabled (inactive), hide embedded iframe completely
+  if (agent.status !== 'active') {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.status(200).send('<!doctype html><html lang="id"><head><meta charset="UTF-8" /></head><body style="margin:0;background:transparent;"></body></html>');
+  }
+
   const w = JSON.parse(agent.widget_config_json || '{}');
-  const color = escapeHtml(w.primaryColor || '#1D4ED8');
+  const color = safeHexColor(w.primaryColor, '#0A3C75');
   const title = escapeHtml(w.headerTitle || agent.name);
   const subtitle = escapeHtml(w.headerSubtitle || agent.opd_name);
   const avatar = escapeHtml(w.avatarText || 'SD');
-  const welcome = JSON.stringify(agent.welcome_message || 'Halo! Ada yang bisa saya bantu?');
-  const prompts = JSON.stringify(Array.isArray(w.quickPrompts) ? w.quickPrompts : []);
-  const slug = JSON.stringify(agent.slug);
+  const welcome = safeJsonForScript(agent.welcome_message || 'Halo! Ada yang bisa saya bantu?');
+  const prompts = safeJsonForScript(Array.isArray(w.quickPrompts) ? w.quickPrompts : []);
+  const slug = safeJsonForScript(agent.slug);
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   return res.send(`<!doctype html>
