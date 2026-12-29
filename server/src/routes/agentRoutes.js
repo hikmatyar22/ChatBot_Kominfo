@@ -1,7 +1,15 @@
 const express = require('express');
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const { db } = require('../db');
-const { requireAuth, requireSuperAdmin, requireAgentAccess, normalizeRole } = require('../auth');
+const {
+  requireAuth,
+  requireSuperAdmin,
+  requireAgentAccess,
+  normalizeRole,
+  validatePasswordComplexity,
+} = require('../auth');
+const userRoutes = require('./userRoutes');
 
 const router = express.Router();
 
@@ -93,7 +101,7 @@ router.get('/:id', requireAuth, requireAgentAccess('id'), (req, res) => {
   return res.json({ agent: attachConnectedSpecialized(serializeAgent(row), isSuper) });
 });
 
-router.post('/', requireAuth, requireSuperAdmin, (req, res) => {
+router.post('/', requireAuth, requireSuperAdmin, async (req, res) => {
   const {
     name,
     opd_name,
@@ -103,6 +111,10 @@ router.post('/', requireAuth, requireSuperAdmin, (req, res) => {
     agent_role = 'specialized',
     enable_router = false,
     routing_keywords = '',
+    create_admin = false,
+    admin_name = '',
+    admin_email = '',
+    admin_password = '',
   } = req.body || {};
 
   if (!name || !String(name).trim()) {
@@ -111,6 +123,53 @@ router.post('/', requireAuth, requireSuperAdmin, (req, res) => {
 
   const cleanName = String(name).trim();
   const cleanOpd = String(opd_name || 'Dinas Komunikasi dan Informatika Kab. Sleman').trim();
+
+  if (agent_role === 'super') {
+    return res.status(400).json({
+      error: 'Portal Utama (Super Agent) sudah tersedia. Penambahan hanya untuk Chatbot OPD baru.',
+    });
+  }
+
+  const wantsAdmin =
+    Boolean(create_admin) ||
+    Boolean(String(admin_email || '').trim()) ||
+    Boolean(String(admin_password || ''));
+
+  if (!wantsAdmin) {
+    return res.status(400).json({
+      error: 'Pembuatan Chatbot OPD baru wajib didahului pembuatan Akun Admin Dinas pengelolanya.',
+    });
+  }
+
+  let adminPayload = null;
+  {
+    const cleanAdminName = String(admin_name || '').trim() || `Admin ${cleanName}`;
+    const emailCheck = await userRoutes.validateAdminEmail(admin_email);
+    if (!emailCheck.ok) {
+      return res.status(400).json({ error: emailCheck.error });
+    }
+    const cleanPass = String(admin_password || '');
+    const pwCheck = validatePasswordComplexity(cleanPass, emailCheck.email);
+    if (!pwCheck.ok) {
+      return res.status(400).json({ error: pwCheck.error });
+    }
+    const dupEmail = db
+      .prepare('SELECT id, name FROM users WHERE lower(email) = ?')
+      .get(emailCheck.email);
+    if (dupEmail) {
+      return res.status(409).json({
+        error: `Email "${emailCheck.email}" sudah terdaftar pada akun "${dupEmail.name}". Gunakan email lain.`,
+      });
+    }
+    adminPayload = {
+      id: crypto.randomUUID(),
+      name: cleanAdminName,
+      email: emailCheck.email,
+      password_hash: bcrypt.hashSync(cleanPass, 10),
+      unit: cleanOpd,
+    };
+  }
+
   const baseSlug = slugify(req.body.slug || cleanName) || `agent-${Date.now()}`;
 
   let slug = baseSlug;
@@ -141,31 +200,68 @@ router.post('/', requireAuth, requireSuperAdmin, (req, res) => {
     ],
   };
 
-  db.prepare(
-    `INSERT INTO agents (
-      id, slug, name, opd_name, description, status, agent_role, enable_router, routing_keywords,
-      system_prompt, tone, llm_provider, llm_model, temperature, welcome_message, fallback_message,
-      escalation_info, allowed_domains, widget_config_json
-    ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, 'local_rag', '', 0.3, ?, ?, ?, '*', ?)`
-  ).run(
-    id,
-    slug,
-    cleanName,
-    cleanOpd,
-    String(description || '').trim(),
-    agent_role === 'super' ? 'super' : 'specialized',
-    agent_role === 'super' && enable_router ? 1 : 0,
-    String(routing_keywords || '').trim(),
-    `Anda adalah ${cleanName}, asisten virtual resmi dari ${cleanOpd}. Jawab pertanyaan warga secara akurat, jelas, dan sopan berdasarkan basis pengetahuan resmi yang telah diunggah.`,
-    tone || 'ramah',
-    `Halo! Saya ${cleanName} dari ${cleanOpd}. Ada yang bisa saya bantu hari ini?`,
-    `Mohon maaf, informasi mengenai pertanyaan tersebut belum tersedia di basis pengetahuan ${cleanName}.`,
-    `Silakan hubungi layanan resmi ${cleanOpd} atau Diskominfo Sleman (kominfo@slemankab.go.id).`,
-    JSON.stringify(widgetConfig)
-  );
+  db.exec('BEGIN');
+  try {
+    db.prepare(
+      `INSERT INTO agents (
+        id, slug, name, opd_name, description, status, agent_role, enable_router, routing_keywords,
+        system_prompt, tone, llm_provider, llm_model, temperature, welcome_message, fallback_message,
+        escalation_info, allowed_domains, widget_config_json
+      ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, 'local_rag', '', 0.3, ?, ?, ?, '*', ?)`
+    ).run(
+      id,
+      slug,
+      cleanName,
+      cleanOpd,
+      String(description || '').trim(),
+      agent_role === 'super' ? 'super' : 'specialized',
+      agent_role === 'super' && enable_router ? 1 : 0,
+      String(routing_keywords || '').trim(),
+      `Anda adalah ${cleanName}, asisten virtual resmi dari ${cleanOpd}. Jawab pertanyaan warga secara akurat, jelas, dan sopan berdasarkan basis pengetahuan resmi yang telah diunggah.`,
+      tone || 'ramah',
+      `Halo! Saya ${cleanName} dari ${cleanOpd}. Ada yang bisa saya bantu hari ini?`,
+      `Mohon maaf, informasi mengenai pertanyaan tersebut belum tersedia di basis pengetahuan ${cleanName}.`,
+      `Silakan hubungi layanan resmi ${cleanOpd} atau Diskominfo Sleman (kominfo@slemankab.go.id).`,
+      JSON.stringify(widgetConfig)
+    );
+
+    if (adminPayload) {
+      db.prepare(
+        `INSERT INTO users (id, name, email, password_hash, role, unit, assigned_agent_id, is_active)
+         VALUES (?, ?, ?, ?, 'dinas_admin', ?, ?, 1)`
+      ).run(
+        adminPayload.id,
+        adminPayload.name,
+        adminPayload.email,
+        adminPayload.password_hash,
+        adminPayload.unit,
+        id
+      );
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore rollback error
+    }
+    throw err;
+  }
 
   const created = db.prepare('SELECT * FROM agents WHERE id = ?').get(id);
-  return res.status(201).json({ agent: serializeAgent(created) });
+  const createdAdmin = adminPayload
+    ? db
+        .prepare(
+          `SELECT id, name, email, role, unit, assigned_agent_id, is_active, created_at
+           FROM users WHERE id = ?`
+        )
+        .get(adminPayload.id)
+    : null;
+
+  return res.status(201).json({
+    agent: serializeAgent(created),
+    created_admin: createdAdmin ? { ...createdAdmin, is_active: Boolean(createdAdmin.is_active) } : null,
+  });
 });
 
 router.put('/:id', requireAuth, requireAgentAccess('id'), (req, res) => {
@@ -629,12 +725,25 @@ router.post('/:id/test-llm', requireAuth, requireAgentAccess('id'), async (req, 
 });
 
 router.delete('/:id', requireAuth, requireSuperAdmin, (req, res) => {
-  const existing = db.prepare('SELECT id FROM agents WHERE id = ?').get(req.params.id);
+  const existing = db.prepare('SELECT id, agent_role FROM agents WHERE id = ?').get(req.params.id);
   if (!existing) {
     return res.status(404).json({ error: 'Agent chatbot tidak ditemukan.' });
   }
-  db.prepare('DELETE FROM agents WHERE id = ?').run(existing.id);
-  return res.json({ deleted: true });
+  if (existing.agent_role === 'super') {
+    return res.status(400).json({ error: 'Portal Utama (Super Agent) tidak dapat dihapus.' });
+  }
+  db.exec('BEGIN');
+  try {
+    const deletedUsers = db.prepare(
+      "DELETE FROM users WHERE assigned_agent_id = ? AND role = 'dinas_admin' AND id != ?"
+    ).run(existing.id, req.user.id);
+    db.prepare('DELETE FROM agents WHERE id = ?').run(existing.id);
+    db.exec('COMMIT');
+    return res.json({ deleted: true, deleted_users: deletedUsers.changes || 0 });
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch {}
+    return res.status(500).json({ error: err?.message || 'Gagal menghapus layanan chatbot.' });
+  }
 });
 
 module.exports = router;

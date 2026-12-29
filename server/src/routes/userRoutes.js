@@ -271,10 +271,15 @@ router.post('/', async (req, res) => {
     });
   }
   const agent = db
-    .prepare('SELECT id, opd_name FROM agents WHERE id = ?')
+    .prepare('SELECT id, opd_name, agent_role FROM agents WHERE id = ?')
     .get(String(assigned_agent_id));
   if (!agent) {
     return res.status(400).json({ error: 'Chatbot OPD yang dipilih tidak ditemukan.' });
+  }
+  if (agent.agent_role === 'super') {
+    return res.status(400).json({
+      error: 'Admin Dinas hanya dapat ditugaskan ke Chatbot OPD, bukan Super Agent Portal Utama.',
+    });
   }
   const finalAgentId = agent.id;
   const defaultUnit = agent.opd_name || 'Diskominfo Kabupaten Sleman';
@@ -366,10 +371,15 @@ router.put('/:id', async (req, res) => {
       });
     }
     const agent = db
-      .prepare('SELECT id, opd_name FROM agents WHERE id = ?')
+      .prepare('SELECT id, opd_name, agent_role FROM agents WHERE id = ?')
       .get(String(requestedAgentId));
     if (!agent) {
       return res.status(400).json({ error: 'Chatbot OPD yang dipilih tidak ditemukan.' });
+    }
+    if (agent.agent_role === 'super') {
+      return res.status(400).json({
+        error: 'Admin Dinas hanya dapat ditugaskan ke Chatbot OPD, bukan Super Agent Portal Utama.',
+      });
     }
     finalAgentId = agent.id;
     if (!fallbackUnit) fallbackUnit = agent.opd_name;
@@ -408,4 +418,5 @@ router.delete('/:id', (req, res) => {
   return res.json({ deleted: true });
 });
 
+router.validateAdminEmail = validateAdminEmail;
 module.exports = router;

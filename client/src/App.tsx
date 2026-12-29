@@ -6,7 +6,6 @@ import {
   Menu,
   KeyRound,
   X,
-  ExternalLink,
   Eye,
   EyeOff,
 } from 'lucide-react';
@@ -18,7 +17,6 @@ import { DashboardPage } from './pages/DashboardPage';
 import { AgentsPage } from './pages/AgentsPage';
 import { AgentStudioPage, type StudioTab } from './pages/AgentStudioPage';
 import { ConversationsPage } from './pages/ConversationsPage';
-import { UsersPage } from './pages/UsersPage';
 
 const VALID_ROUTES: NavRoute[] = [
   'dashboard',
@@ -26,7 +24,6 @@ const VALID_ROUTES: NavRoute[] = [
   'studio',
   'conversations',
   'evaluation',
-  'users',
 ];
 
 const VALID_STUDIO_TABS: StudioTab[] = [
@@ -47,6 +44,9 @@ function parseHashLocation(): {
     return { route: 'dashboard', agentId: null, studioTab: 'basic' };
   }
   const parts = raw.split('/').filter(Boolean);
+  if (parts[0] === 'users') {
+    return { route: 'agents', agentId: null, studioTab: 'basic' };
+  }
   const first = parts[0] as NavRoute;
 
   if (!VALID_ROUTES.includes(first)) {
@@ -184,11 +184,8 @@ export function App() {
       .then((res) => {
         setUser(res.user);
         const superAdmin = res.user.role === 'super_admin' || res.user.role === 'admin';
-        if (!superAdmin) {
-          setRoute((prev) => (prev === 'users' ? 'dashboard' : prev));
-          if (res.user.assigned_agent_id) {
-            setActiveAgentId(res.user.assigned_agent_id);
-          }
+        if (!superAdmin && res.user.assigned_agent_id) {
+          setActiveAgentId(res.user.assigned_agent_id);
         }
         refreshMissingBadge();
         refreshAgents();
@@ -201,9 +198,8 @@ export function App() {
 
   function applyNavigation(nav: PendingNavigation) {
     setIsStudioDirty(false);
-    const superAdmin = user?.role === 'super_admin' || user?.role === 'admin';
     if (nav.type === 'route') {
-      setRoute(nav.route === 'users' && !superAdmin ? 'dashboard' : nav.route);
+      setRoute(nav.route);
       refreshMissingBadge();
     } else if (nav.type === 'studioTab') {
       const targetId = activeAgentId || agents[0]?.id || null;
@@ -259,7 +255,7 @@ export function App() {
     setUser(loggedInUser);
     const superAdmin = loggedInUser.role === 'super_admin' || loggedInUser.role === 'admin';
     const current = parseHashLocation();
-    setRoute(current.route === 'users' && !superAdmin ? 'dashboard' : current.route);
+    setRoute(current.route);
     if (!superAdmin) {
       setActiveAgentId(loggedInUser.assigned_agent_id || null);
     } else if (current.agentId) {
@@ -332,47 +328,18 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#E7EEF6] flex flex-col lg:flex-row">
-      {/* Compact Top Bar for Tablet / Narrow / High-Zoom Viewports */}
-      <header className="lg:hidden sticky top-0 z-40 sleman-sidebar-bg text-white px-4 py-3 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-            aria-label="Buka menu navigasi"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <div className="w-7 h-8 rounded-lg bg-white p-0.5 flex items-center justify-center shrink-0">
-            <img
-              src="/logo-sleman.jpg"
-              alt="Lambang Sleman"
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <div>
-            <div className="font-extrabold text-sm leading-none tracking-tight">
-              SIDA{' '}
-              <span className="text-white/80 text-[10px] ml-1">SLEMAN</span>
-            </div>
-            <div className="text-[10.5px] text-white/80 mt-0.5">
-              Diskominfo Kabupaten Sleman
-            </div>
-          </div>
-        </div>
-      </header>
-
       <Sidebar
         currentRoute={route}
         activeStudioTab={studioTab}
         hasAgents={agents.length > 0}
+        user={user}
+        isSuperAdmin={isSuperAdmin}
         onNavigate={(nextRoute) =>
           requestNavigation({ type: 'route', route: nextRoute })
         }
         onNavigateStudioTab={(tab) =>
           requestNavigation({ type: 'studioTab', tab })
         }
-        user={user}
         onLogout={handleLogout}
         onChangePassword={() => {
           setPwError('');
@@ -389,41 +356,23 @@ export function App() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        {/* Official Pemkab Sleman Institutional Top Ribbon (BUMN / Government Style) */}
-        <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200/90">
+        {/* Top Accent Stripe (Desktop) + Compact Drawer Trigger (Mobile/Narrow) */}
+        <header className="sticky top-0 z-30">
           <div className="h-[3px] w-full sleman-gold-stripe" />
-          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-3 text-[11px]">
-            <div className="flex items-center gap-2 min-w-0 text-slate-700 font-semibold">
-              <img
-                src="/logo-sleman.jpg"
-                alt="Lambang Pemkab Sleman"
-                className="w-4 h-5 object-contain shrink-0"
-              />
-              <span className="truncate uppercase tracking-wide text-[10.5px] font-bold text-[#0A3C75]">
-                Pemerintah Kabupaten Sleman
-              </span>
-              <span className="hidden md:inline text-slate-300">•</span>
-              <span className="hidden md:inline text-slate-500 truncate">
-                Dinas Komunikasi dan Informatika (SPBE)
-              </span>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#0A3C75] bg-[#EEF4FB] border border-[#CBD8EA] px-2.5 py-0.5 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#0A3C75]" />
-                Sistem Aktif
-              </span>
-              <a
-                href="https://slemankab.go.id/"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0A3C75] hover:underline transition-colors"
-              >
-                <span>slemankab.go.id</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
+          <div className="lg:hidden bg-white/95 backdrop-blur-xs border-b border-slate-200/90 px-4 py-2.5 flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-[#EEF4FB] text-[#0A3C75] cursor-pointer shrink-0"
+              aria-label="Buka menu navigasi"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <span className="text-xs font-extrabold text-[#0A3C75] tracking-tight">
+              SIDA • Diskominfo Sleman
+            </span>
           </div>
-        </div>
+        </header>
 
         <main className="sida-workspace flex-1 min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-6 overflow-x-hidden">
           <div className="max-w-[1360px] mx-auto w-full">
@@ -445,6 +394,7 @@ export function App() {
 
             {route === 'agents' && (
               <AgentsPage
+                currentUser={user}
                 isSuperAdmin={isSuperAdmin}
                 onOpenAgent={(agentId) =>
                   requestNavigation({
@@ -493,24 +443,20 @@ export function App() {
                 onRefreshBadge={refreshMissingBadge}
               />
             )}
-
-            {route === 'users' && isSuperAdmin && (
-              <UsersPage currentUser={user} onNotify={notify} />
-            )}
           </div>
         </main>
 
-        {/* Official Institutional Footer */}
-        <footer className="border-t border-slate-200/80 bg-white/70 px-4 sm:px-6 lg:px-8 py-3">
+        {/* Minimal Institutional Footer */}
+        <footer className="border-t border-slate-200/80 bg-white/75 px-4 sm:px-6 lg:px-8 py-3">
           <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-slate-500">
             <span>
               &copy; {new Date().getFullYear()}{' '}
               <strong className="text-slate-700">
-                Dinas Komunikasi dan Informatika Kabupaten Sleman
+                Diskominfo Kabupaten Sleman
               </strong>
             </span>
             <span className="text-slate-400">
-              SIDA — Sleman Intelligent Digital Assistant • Layanan Informasi Publik SPBE
+              SIDA • Layanan Informasi Publik
             </span>
           </div>
         </footer>
