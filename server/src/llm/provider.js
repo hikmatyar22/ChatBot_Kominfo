@@ -38,15 +38,31 @@ function buildSystemPrompt(agent, chunks) {
 
   return `${agent.system_prompt}
 
+Waktu saat ini: ${getCurrentWibText()}
+
 ATURAN WAJIB (AGENTIC RAG POLICY):
 1. ${toneRule}
 2. Jawab HANYA berdasarkan KONTEKS BASIS PENGETAHUAN di bawah ini (termasuk halaman website yang baru dibuka secara live bila ada). Jangan mengarang fakta, angka, syarat, atau tautan yang tidak ada pada konteks.
-3. Jika jawaban berasal dari URL website pada konteks, sebutkan tautan URL sumbernya secara ringkas agar warga dapat membukanya langsung.
+3. Sampaikan jawaban secara langsung dan ringkas tanpa menambahkan baris "Sumber:", nama file dokumen, atau catatan referensi sumber di bagian bawah jawaban.
 4. Jika pertanyaan pengguna tidak dijawab oleh konteks yang tersedia, katakan dengan sopan bahwa informasi tersebut belum tersedia di basis pengetahuan ${agent.name}, lalu sertakan informasi eskalasi berikut: ${agent.escalation_info || 'Silakan hubungi petugas resmi Diskominfo Kabupaten Sleman.'}
 5. Jangan menyebutkan atau membocorkan informasi milik OPD/agent lain.
 
 KONTEKS BASIS PENGETAHUAN (${agent.opd_name}):
 ${contextText || '(Tidak ditemukan dokumen relevan)'}`;
+}
+
+function getCurrentWibText() {
+  return (
+    new Date().toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }) + ' WIB'
+  );
 }
 
 function buildGeneralAssistSystemPrompt(agent) {
@@ -59,6 +75,8 @@ function buildGeneralAssistSystemPrompt(agent) {
 
   return `${agent.system_prompt}
 
+Waktu saat ini: ${getCurrentWibText()}
+
 MODE FLEKSIBEL (BANTUAN PENGETAHUAN UMUM AI):
 1. ${toneRule}
 2. Pertanyaan warga ini tidak ditemukan secara spesifik pada dokumen internal ${agent.name}.
@@ -67,11 +85,28 @@ MODE FLEKSIBEL (BANTUAN PENGETAHUAN UMUM AI):
 5. Di bagian akhir jawaban, tambahkan 1 kalimat singkat bahwa ini merupakan informasi umum dan sarankan warga mengonfirmasi ke kontak resmi berikut bila terkait kebijakan resmi OPD: ${agent.escalation_info || 'Diskominfo Kabupaten Sleman (kominfo@slemankab.go.id)'}`;
 }
 
+function isTicketStatusQuery(query) {
+  const q = String(query || '').toLowerCase();
+  return (
+    /\b(lp-\d+(?:-\d+)?|[a-z]{2,5}-\d{4}-\d{2,6})\b/i.test(q) ||
+    /\b(status tiket|cek tiket|nomor tiket|cek status laporan|lacak laporan)\b/.test(q)
+  );
+}
+
 /**
  * Built-in local RAG synthesizer: crafts a clean, readable Indonesian answer directly from top chunks.
  * Works 100% offline with zero API keys required.
  */
 function synthesizeLocalRagAnswer(agent, query, chunks) {
+  if (isTicketStatusQuery(query)) {
+    return {
+      answer: `Status tiket belum dapat dicek karena layanan pelacakan sedang tidak tersedia. Jangan menebak status — silakan hubungi petugas resmi.${
+        agent.escalation_info ? `\n\nKontak petugas: ${agent.escalation_info}` : ''
+      }`,
+      answered: false,
+    };
+  }
+
   if (!chunks.length) {
     return {
       answer: `${agent.fallback_message}${
@@ -112,10 +147,6 @@ function synthesizeLocalRagAnswer(agent, query, chunks) {
         lines.push(`- **${extra.source_title}**: ${snippet}`);
       }
     }
-  }
-
-  if (top.source_url) {
-    lines.push(`\nSumber halaman: ${top.source_url}`);
   }
 
   return {
@@ -258,6 +289,22 @@ async function callOpenAICompatible({
  */
 async function generateAgentResponse({ agent, query, chunks, history = [], globalSettings = {} }) {
   const startTime = Date.now();
+
+  // Never guess live ticket statuses via LLM or local_rag_fallback if no API connector handled it
+  if (isTicketStatusQuery(query)) {
+    return {
+      answer: `Status tiket belum dapat dicek saat ini karena koneksi ke layanan cek tiket tidak tersedia. Silakan periksa kembali nomor tiket Anda atau hubungi petugas resmi.${
+        agent.escalation_info ? `\n\nKontak petugas: ${agent.escalation_info}` : ''
+      }`,
+      answered: false,
+      providerUsed: 'ticket_status_guard',
+      modelUsed: 'no-guess-guard',
+      citations: [],
+      confidence: 0,
+      fallbackReason: 'Pertanyaan status tiket tanpa hasil API live yang valid.',
+      latencyMs: Date.now() - startTime,
+    };
+  }
 
   // Fast agentic intent: pure greeting
   if (isGreeting(query)) {
@@ -502,4 +549,7 @@ function deduplicateCitations(chunks) {
 
 module.exports = {
   generateAgentResponse,
+  getCurrentWibText,
+  buildSystemPrompt,
+  buildGeneralAssistSystemPrompt,
 };

@@ -40,3 +40,44 @@ export async function apiRequest<T = any>(
 
   return data as T;
 }
+
+const WEAK_PASSWORDS = new Set([
+  'admin123',
+  'admin1234',
+  'password',
+  'password123',
+  'qwerty123',
+  '12345678',
+  'slemankab',
+  'diskominfo',
+]);
+
+export function validatePasswordClient(rawPassword: string, email = ''): string | null {
+  if (rawPassword.length < 8) {
+    return 'Kata sandi minimal 8 karakter.';
+  }
+  if (rawPassword.length > 72) {
+    return 'Kata sandi maksimal 72 karakter.';
+  }
+  if (/\s/.test(rawPassword)) {
+    return 'Kata sandi tidak boleh mengandung spasi.';
+  }
+  if (
+    !/[a-z]/.test(rawPassword) ||
+    !/[A-Z]/.test(rawPassword) ||
+    !/[0-9]/.test(rawPassword) ||
+    !/[^A-Za-z0-9\s]/.test(rawPassword)
+  ) {
+    return 'Kata sandi wajib mengandung huruf besar, huruf kecil, angka, dan simbol (contoh: Kominfo@2026).';
+  }
+  const lowerPw = rawPassword.toLowerCase();
+  if (WEAK_PASSWORDS.has(lowerPw)) {
+    return 'Kata sandi terlalu mudah ditebak. Gunakan kombinasi yang lebih kuat.';
+  }
+  const local = email.split('@')[0]?.trim().toLowerCase() || '';
+  const localParts = local.split(/[._-]+/).filter((p) => p.length >= 4);
+  if ((local.length >= 4 && lowerPw.includes(local)) || localParts.some((p) => lowerPw.includes(p))) {
+    return 'Kata sandi tidak boleh mengandung bagian dari email pengguna.';
+  }
+  return null;
+}

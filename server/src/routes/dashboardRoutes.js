@@ -1,12 +1,12 @@
 const express = require('express');
 const { db, getGlobalSettings } = require('../db');
-const { requireAuth } = require('../auth');
+const { requireAuth, normalizeRole } = require('../auth');
 
 const router = express.Router();
 
 const SHORT_DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
-function buildLast7DaysStats() {
+function buildLast7DaysStats(scopedAgentId = null) {
   const days = [];
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -33,6 +33,8 @@ function buildLast7DaysStats() {
   }
 
   const startKey = days[0].dateKey;
+  const agentClause = scopedAgentId ? ' AND agent_id = ?' : '';
+  const msgParams = scopedAgentId ? [startKey, scopedAgentId] : [startKey];
 
   // Query real user questions & assistant answered count per day
   const msgRows = db
@@ -41,19 +43,19 @@ function buildLast7DaysStats() {
               SUM(CASE WHEN role = 'user' THEN 1 ELSE 0 END) AS user_msgs,
               SUM(CASE WHEN role = 'assistant' AND answered = 1 THEN 1 ELSE 0 END) AS answered_msgs
        FROM messages
-       WHERE substr(created_at, 1, 10) >= ?
+       WHERE substr(created_at, 1, 10) >= ?${agentClause}
        GROUP BY day_key`
     )
-    .all(startKey);
+    .all(...msgParams);
 
   const convRows = db
     .prepare(
       `SELECT substr(created_at, 1, 10) AS day_key, COUNT(*) AS conv_cnt
        FROM conversations
-       WHERE substr(created_at, 1, 10) >= ?
+       WHERE substr(created_at, 1, 10) >= ?${agentClause}
        GROUP BY day_key`
     )
-    .all(startKey);
+    .all(...msgParams);
 
   const msgMap = new Map(msgRows.map((r) => [r.day_key, r]));
   const convMap = new Map(convRows.map((r) => [r.day_key, r.conv_cnt]));
@@ -69,31 +71,39 @@ function buildLast7DaysStats() {
 }
 
 router.get('/overview', requireAuth, (req, res) => {
-  const totalAgents = db.prepare('SELECT COUNT(*) AS cnt FROM agents').get().cnt;
+  const isSuper = normalizeRole(req.user?.role) === 'super_admin';
+  const scopedAgentId = isSuper ? null : req.user?.assigned_agent_id || '__none__';
+  const p = scopedAgentId ? [scopedAgentId] : [];
+  const wAgent = scopedAgentId ? 'WHERE agent_id = ?' : '';
+  const andAgent = scopedAgentId ? 'AND agent_id = ?' : '';
+
+  const totalAgents = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM agents ${scopedAgentId ? 'WHERE id = ?' : ''}`)
+    .get(...p).cnt;
   const activeAgents = db
-    .prepare("SELECT COUNT(*) AS cnt FROM agents WHERE status = 'active'")
-    .get().cnt;
+    .prepare(`SELECT COUNT(*) AS cnt FROM agents WHERE status = 'active' ${scopedAgentId ? 'AND id = ?' : ''}`)
+    .get(...p).cnt;
   const superAgents = db
-    .prepare("SELECT COUNT(*) AS cnt FROM agents WHERE agent_role = 'super'")
-    .get().cnt;
-  const totalSources = db.prepare('SELECT COUNT(*) AS cnt FROM knowledge_sources').get().cnt;
-  const totalChunks = db.prepare('SELECT COUNT(*) AS cnt FROM knowledge_chunks').get().cnt;
+    .prepare(`SELECT COUNT(*) AS cnt FROM agents WHERE agent_role = 'super' ${scopedAgentId ? 'AND id = ?' : ''}`)
+    .get(...p).cnt;
+  const totalSources = db.prepare(`SELECT COUNT(*) AS cnt FROM knowledge_sources ${wAgent}`).get(...p).cnt;
+  const totalChunks = db.prepare(`SELECT COUNT(*) AS cnt FROM knowledge_chunks ${wAgent}`).get(...p).cnt;
   const totalConnectors = db
-    .prepare('SELECT COUNT(*) AS cnt FROM api_connectors WHERE enabled = 1')
-    .get().cnt;
-  const totalConversations = db.prepare('SELECT COUNT(*) AS cnt FROM conversations').get().cnt;
+    .prepare(`SELECT COUNT(*) AS cnt FROM api_connectors WHERE enabled = 1 ${andAgent}`)
+    .get(...p).cnt;
+  const totalConversations = db.prepare(`SELECT COUNT(*) AS cnt FROM conversations ${wAgent}`).get(...p).cnt;
   const totalUserMsgs = db
-    .prepare("SELECT COUNT(*) AS cnt FROM messages WHERE role = 'user'")
-    .get().cnt;
+    .prepare(`SELECT COUNT(*) AS cnt FROM messages WHERE role = 'user' ${andAgent}`)
+    .get(...p).cnt;
   const totalAssistantMsgs = db
-    .prepare("SELECT COUNT(*) AS cnt FROM messages WHERE role = 'assistant'")
-    .get().cnt;
+    .prepare(`SELECT COUNT(*) AS cnt FROM messages WHERE role = 'assistant' ${andAgent}`)
+    .get(...p).cnt;
   const answeredAssistantMsgs = db
-    .prepare("SELECT COUNT(*) AS cnt FROM messages WHERE role = 'assistant' AND answered = 1")
-    .get().cnt;
+    .prepare(`SELECT COUNT(*) AS cnt FROM messages WHERE role = 'assistant' AND answered = 1 ${andAgent}`)
+    .get(...p).cnt;
   const openMissingQuestions = db
-    .prepare("SELECT COUNT(*) AS cnt FROM missing_questions WHERE status = 'open'")
-    .get().cnt;
+    .prepare(`SELECT COUNT(*) AS cnt FROM missing_questions WHERE status = 'open' ${andAgent}`)
+    .get(...p).cnt;
 
   const answerRate =
     totalAssistantMsgs > 0
@@ -111,9 +121,10 @@ router.get('/overview', requireAuth, (req, res) => {
               (SELECT COUNT(*) FROM messages m WHERE m.agent_id = a.id AND m.role = 'assistant') AS response_count,
               (SELECT COUNT(*) FROM missing_questions mq WHERE mq.agent_id = a.id AND mq.status = 'open') AS open_missing_count
        FROM agents a
+       ${scopedAgentId ? 'WHERE a.id = ?' : ''}
        ORDER BY CASE WHEN a.agent_role = 'super' THEN 0 ELSE 1 END, a.created_at ASC`
     )
-    .all()
+    .all(...p)
     .map((a) => ({
       ...a,
       enable_router: Boolean(a.enable_router),
@@ -126,14 +137,14 @@ router.get('/overview', requireAuth, (req, res) => {
               a.name AS agent_name, a.opd_name
        FROM missing_questions mq
        JOIN agents a ON a.id = mq.agent_id
-       WHERE mq.status = 'open'
+       WHERE mq.status = 'open' ${scopedAgentId ? 'AND mq.agent_id = ?' : ''}
        ORDER BY mq.created_at DESC
        LIMIT 5`
     )
-    .all()
+    .all(...p)
     .map((r) => ({ ...r }));
 
-  const dailyStats = buildLast7DaysStats();
+  const dailyStats = buildLast7DaysStats(scopedAgentId);
   const settings = getGlobalSettings();
 
   return res.json({

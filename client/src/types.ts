@@ -2,8 +2,18 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: string;
+  role: 'super_admin' | 'dinas_admin' | string;
   unit: string;
+  assigned_agent_id?: string | null;
+  assigned_agent_name?: string | null;
+  assigned_agent_opd?: string | null;
+  assigned_agent_slug?: string | null;
+  is_active?: boolean;
+}
+
+export interface AdminUserRecord extends User {
+  is_active: boolean;
+  created_at: string;
 }
 
 export interface WidgetConfig {

@@ -243,12 +243,12 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
     if (agent.llm_provider === 'ollama') {
       return `Ollama (${agent.llm_model || 'lokal'})`;
     }
-    return 'Dokumen Lokal (Offline)';
+    return 'AI Belum Diatur (Fallback)';
   })();
 
   const modeLabel =
     agent.llm_provider === 'local_rag'
-      ? 'Hanya Dokumen'
+      ? 'Fallback Lokal'
       : agent.allow_general_ai
       ? 'Mode Fleksibel'
       : 'Mode Ketat';

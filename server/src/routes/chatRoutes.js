@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { db, getGlobalSettings } = require('../db');
-const { requireAuth } = require('../auth');
+const { requireAuth, requireAgentAccess } = require('../auth');
 const { retrieveRelevantChunks } = require('../rag/retriever');
 const { routeToSpecializedAgent } = require('../rag/router');
 const { findMatchingConnector, executeApiConnector } = require('../rag/toolRunner');
@@ -137,8 +137,22 @@ async function handleChatExecution({ agent, message, sessionId, visitorOrigin, s
 
   if (matchedConnector) {
     toolExecution = await executeApiConnector(matchedConnector, cleanMessage);
+    const contactNote = activeAgent.escalation_info ? `\n\nKontak petugas: ${activeAgent.escalation_info}` : '';
+    let apiAnswer = toolExecution.formattedText;
+
+    if (!toolExecution.ok) {
+      if (toolExecution.notFound) {
+        const kode = toolExecution.paramUsed?.kode;
+        apiAnswer = kode
+          ? `Nomor tiket **${kode}** tidak ditemukan. Silakan periksa kembali nomor tiket Anda atau hubungi petugas resmi.${contactNote}`
+          : `Nomor tiket tidak ditemukan. Silakan periksa kembali nomor tiket Anda atau hubungi petugas resmi.${contactNote}`;
+      } else {
+        apiAnswer = `Status tiket belum dapat dicek saat ini karena layanan API sedang tidak dapat diakses atau mengalami timeout. Silakan coba beberapa saat lagi atau hubungi petugas resmi.${contactNote}`;
+      }
+    }
+
     result = {
-      answer: toolExecution.formattedText,
+      answer: apiAnswer,
       answered: toolExecution.ok,
       providerUsed: 'agentic_api_connector',
       modelUsed: `API Tool: ${toolExecution.toolName}`,
@@ -151,7 +165,11 @@ async function handleChatExecution({ agent, message, sessionId, visitorOrigin, s
         },
       ],
       confidence: toolExecution.ok ? 0.99 : 0.2,
-      fallbackReason: toolExecution.ok ? null : 'Endpoint API gagal merespons.',
+      fallbackReason: toolExecution.ok
+        ? null
+        : toolExecution.notFound
+        ? 'Nomor tiket tidak ditemukan.'
+        : 'Endpoint API gagal atau timeout.',
       latencyMs: Date.now() - startTime,
     };
   } else {
@@ -261,14 +279,8 @@ async function handleChatExecution({ agent, message, sessionId, visitorOrigin, s
 }
 
 // Authenticated Playground endpoint (returns full RAG, AI Router & API Tool Inspector metadata)
-router.post('/agents/:agentId/playground', requireAuth, async (req, res) => {
-  const agent = db
-    .prepare('SELECT * FROM agents WHERE id = ? OR slug = ?')
-    .get(req.params.agentId, req.params.agentId);
-
-  if (!agent) {
-    return res.status(404).json({ error: 'Agent tidak ditemukan.' });
-  }
+router.post('/agents/:agentId/playground', requireAuth, requireAgentAccess('agentId'), async (req, res) => {
+  const agent = req.targetAgent;
 
   try {
     const result = await handleChatExecution({

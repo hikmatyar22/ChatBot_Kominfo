@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { db } = require('../db');
-const { requireAuth } = require('../auth');
+const { requireAuth, requireAgentAccess } = require('../auth');
 const { executeApiConnector, parseCurlCommand } = require('../rag/toolRunner');
 
 const router = express.Router();
@@ -13,6 +13,13 @@ function validateHttpUrl(rawUrl) {
   } catch {
     return false;
   }
+}
+
+function hasBlockedTemplatePlaceholder(template) {
+  const piiRe =
+    /\{\{\s*(?:[a-zA-Z0-9_.-]+\.)?(pelapor|nama_?pelapor|reporter|nik|no_?ktp|ktp|no_?hp|hp|telepon|telp|phone|whatsapp|wa|email|alamat|address)\s*\}\}/i;
+  const m = String(template || '').match(piiRe);
+  return m ? m[1] : null;
 }
 
 function serializeConnector(row) {
@@ -30,14 +37,14 @@ function serializeConnector(row) {
   return plain;
 }
 
-router.get('/:agentId/connectors', requireAuth, (req, res) => {
+router.get('/:agentId/connectors', requireAuth, requireAgentAccess('agentId'), (req, res) => {
   const rows = db
     .prepare('SELECT * FROM api_connectors WHERE agent_id = ? ORDER BY created_at DESC')
-    .all(req.params.agentId);
+    .all(req.targetAgent.id);
   return res.json({ connectors: rows.map(serializeConnector) });
 });
 
-router.post('/:agentId/connectors/parse-curl', requireAuth, (req, res) => {
+router.post('/:agentId/connectors/parse-curl', requireAuth, requireAgentAccess('agentId'), (req, res) => {
   try {
     const parsed = parseCurlCommand(req.body?.curl || '');
     return res.json({ parsed });
@@ -46,9 +53,8 @@ router.post('/:agentId/connectors/parse-curl', requireAuth, (req, res) => {
   }
 });
 
-router.post('/:agentId/connectors', requireAuth, (req, res) => {
-  const agent = db.prepare('SELECT id FROM agents WHERE id = ?').get(req.params.agentId);
-  if (!agent) return res.status(404).json({ error: 'Agent tidak ditemukan.' });
+router.post('/:agentId/connectors', requireAuth, requireAgentAccess('agentId'), (req, res) => {
+  const agent = req.targetAgent;
 
   const {
     name,
@@ -80,6 +86,12 @@ router.post('/:agentId/connectors', requireAuth, (req, res) => {
   if (!['GET', 'POST'].includes(String(method).toUpperCase())) {
     return res.status(400).json({ error: 'Method API hanya mendukung GET atau POST.' });
   }
+  const blockedField = hasBlockedTemplatePlaceholder(response_template);
+  if (blockedField) {
+    return res.status(400).json({
+      error: `Template jawaban tidak boleh menampilkan data pribadi ("{{${blockedField}}}").`,
+    });
+  }
 
   const id = crypto.randomUUID();
   db.prepare(
@@ -107,10 +119,10 @@ router.post('/:agentId/connectors', requireAuth, (req, res) => {
   return res.status(201).json({ connector: serializeConnector(created) });
 });
 
-router.put('/:agentId/connectors/:connectorId', requireAuth, (req, res) => {
+router.put('/:agentId/connectors/:connectorId', requireAuth, requireAgentAccess('agentId'), (req, res) => {
   const existing = db
     .prepare('SELECT * FROM api_connectors WHERE id = ? AND agent_id = ?')
-    .get(req.params.connectorId, req.params.agentId);
+    .get(req.params.connectorId, req.targetAgent.id);
   if (!existing) return res.status(404).json({ error: 'API Connector tidak ditemukan.' });
 
   if (req.body.name !== undefined && !String(req.body.name).trim()) {
@@ -123,6 +135,14 @@ router.put('/:agentId/connectors/:connectorId', requireAuth, (req, res) => {
   }
   if (req.body.trigger_keywords !== undefined && !String(req.body.trigger_keywords).trim()) {
     return res.status(400).json({ error: 'Kata kunci pemicu tidak boleh kosong.' });
+  }
+  if (req.body.response_template !== undefined) {
+    const blockedField = hasBlockedTemplatePlaceholder(req.body.response_template);
+    if (blockedField) {
+      return res.status(400).json({
+        error: `Template jawaban tidak boleh menampilkan data pribadi ("{{${blockedField}}}").`,
+      });
+    }
   }
 
   const nextAuthType = req.body.auth_type ?? existing.auth_type;
@@ -162,10 +182,10 @@ router.put('/:agentId/connectors/:connectorId', requireAuth, (req, res) => {
   return res.json({ connector: serializeConnector(updated) });
 });
 
-router.post('/:agentId/connectors/:connectorId/test', requireAuth, async (req, res) => {
+router.post('/:agentId/connectors/:connectorId/test', requireAuth, requireAgentAccess('agentId'), async (req, res) => {
   const connector = db
     .prepare('SELECT * FROM api_connectors WHERE id = ? AND agent_id = ?')
-    .get(req.params.connectorId, req.params.agentId);
+    .get(req.params.connectorId, req.targetAgent.id);
   if (!connector) return res.status(404).json({ error: 'API Connector tidak ditemukan.' });
 
   const testParam = String(req.body?.paramValue || '');
@@ -173,10 +193,10 @@ router.post('/:agentId/connectors/:connectorId/test', requireAuth, async (req, r
   return res.json({ result });
 });
 
-router.delete('/:agentId/connectors/:connectorId', requireAuth, (req, res) => {
+router.delete('/:agentId/connectors/:connectorId', requireAuth, requireAgentAccess('agentId'), (req, res) => {
   db.prepare('DELETE FROM api_connectors WHERE id = ? AND agent_id = ?').run(
     req.params.connectorId,
-    req.params.agentId
+    req.targetAgent.id
   );
   return res.json({ deleted: true });
 });

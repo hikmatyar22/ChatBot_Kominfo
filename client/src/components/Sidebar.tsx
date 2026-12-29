@@ -12,6 +12,7 @@ import {
   LogOut,
   ShieldCheck,
   KeyRound,
+  Users,
   X,
 } from 'lucide-react';
 import type { User } from '../types';
@@ -22,7 +23,8 @@ export type NavRoute =
   | 'agents'
   | 'studio'
   | 'conversations'
-  | 'evaluation';
+  | 'evaluation'
+  | 'users';
 
 interface SidebarProps {
   currentRoute: NavRoute;
@@ -51,6 +53,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mobileOpen,
   onCloseMobile,
 }) => {
+  const isSuperAdmin = user.role === 'super_admin' || user.role === 'admin';
   const studioItems: Array<{
     tab: StudioTab;
     label: string;
@@ -241,7 +244,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               key: 'agents',
               active: currentRoute === 'agents',
               icon: <Bot className="w-[17px] h-[17px]" />,
-              label: 'Daftar Chatbot OPD',
+              label: isSuperAdmin ? 'Daftar Chatbot OPD' : 'Chatbot OPD Saya',
               onClick: () => handleSelectRoute('agents'),
             })}
             {studioItems.map((item) =>
@@ -279,6 +282,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
           </nav>
         </div>
+
+        {/* Group 4: Administrasi (Super Admin only) */}
+        {isSuperAdmin && (
+          <div>
+            <div className="px-1.5 mb-1.5 flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-100/75 shrink-0">
+                Administrasi
+              </span>
+              <div className="h-px bg-white/15 flex-1" />
+            </div>
+            <nav className="space-y-1">
+              {renderNavPill({
+                key: 'users',
+                active: currentRoute === 'users',
+                icon: <Users className="w-[17px] h-[17px]" />,
+                label: 'Kelola Admin Dinas',
+                onClick: () => handleSelectRoute('users'),
+              })}
+            </nav>
+          </div>
+        )}
       </div>
 
       {/* Bottom Status & Admin Profile Bar */}
@@ -287,10 +311,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <ShieldCheck className="w-4 h-4 text-white shrink-0" />
           <div className="min-w-0">
             <div className="text-[11px] font-bold text-white leading-tight">
-              Self-Hosted Aktif
+              {isSuperAdmin ? 'Super Admin Diskominfo' : 'Admin Khusus Dinas'}
             </div>
             <div className="text-[10px] text-white/75 truncate">
-              Sleman Sembada • Server Lokal
+              {isSuperAdmin
+                ? 'Akses penuh seluruh OPD'
+                : user.assigned_agent_name || user.unit || 'Terisolasi 1 OPD'}
             </div>
           </div>
         </div>

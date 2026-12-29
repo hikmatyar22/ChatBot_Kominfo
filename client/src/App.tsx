@@ -10,7 +10,7 @@ import {
   Eye,
   EyeOff,
 } from 'lucide-react';
-import { apiRequest, getToken, setToken } from './api';
+import { apiRequest, getToken, setToken, validatePasswordClient } from './api';
 import type { User, Agent, DashboardOverview } from './types';
 import { Sidebar, type NavRoute } from './components/Sidebar';
 import { LoginPage } from './pages/LoginPage';
@@ -18,6 +18,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { AgentsPage } from './pages/AgentsPage';
 import { AgentStudioPage, type StudioTab } from './pages/AgentStudioPage';
 import { ConversationsPage } from './pages/ConversationsPage';
+import { UsersPage } from './pages/UsersPage';
 
 const VALID_ROUTES: NavRoute[] = [
   'dashboard',
@@ -25,6 +26,7 @@ const VALID_ROUTES: NavRoute[] = [
   'studio',
   'conversations',
   'evaluation',
+  'users',
 ];
 
 const VALID_STUDIO_TABS: StudioTab[] = [
@@ -181,6 +183,13 @@ export function App() {
     apiRequest<{ user: User }>('/api/auth/me')
       .then((res) => {
         setUser(res.user);
+        const superAdmin = res.user.role === 'super_admin' || res.user.role === 'admin';
+        if (!superAdmin) {
+          setRoute((prev) => (prev === 'users' ? 'dashboard' : prev));
+          if (res.user.assigned_agent_id) {
+            setActiveAgentId(res.user.assigned_agent_id);
+          }
+        }
         refreshMissingBadge();
         refreshAgents();
       })
@@ -192,8 +201,9 @@ export function App() {
 
   function applyNavigation(nav: PendingNavigation) {
     setIsStudioDirty(false);
+    const superAdmin = user?.role === 'super_admin' || user?.role === 'admin';
     if (nav.type === 'route') {
-      setRoute(nav.route);
+      setRoute(nav.route === 'users' && !superAdmin ? 'dashboard' : nav.route);
       refreshMissingBadge();
     } else if (nav.type === 'studioTab') {
       const targetId = activeAgentId || agents[0]?.id || null;
@@ -247,9 +257,14 @@ export function App() {
 
   function handleLoginSuccess(loggedInUser: User) {
     setUser(loggedInUser);
+    const superAdmin = loggedInUser.role === 'super_admin' || loggedInUser.role === 'admin';
     const current = parseHashLocation();
-    setRoute(current.route);
-    if (current.agentId) setActiveAgentId(current.agentId);
+    setRoute(current.route === 'users' && !superAdmin ? 'dashboard' : current.route);
+    if (!superAdmin) {
+      setActiveAgentId(loggedInUser.assigned_agent_id || null);
+    } else if (current.agentId) {
+      setActiveAgentId(current.agentId);
+    }
     setStudioTab(current.studioTab);
     refreshMissingBadge();
     refreshAgents();
@@ -270,8 +285,9 @@ export function App() {
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
     setPwError('');
-    if (pwForm.newPassword.length < 6) {
-      setPwError('Kata sandi baru minimal 6 karakter.');
+    const pwErr = validatePasswordClient(pwForm.newPassword, user?.email || '');
+    if (pwErr) {
+      setPwError(pwErr);
       return;
     }
     if (pwForm.newPassword !== pwForm.confirmPassword) {
@@ -309,7 +325,10 @@ export function App() {
     return <LoginPage onSuccess={handleLoginSuccess} />;
   }
 
-  const effectiveAgentId = activeAgentId || agents[0]?.id || null;
+  const isSuperAdmin = user.role === 'super_admin' || user.role === 'admin';
+  const effectiveAgentId = isSuperAdmin
+    ? activeAgentId || agents[0]?.id || null
+    : user.assigned_agent_id || agents[0]?.id || null;
 
   return (
     <div className="min-h-screen bg-[#E7EEF6] flex flex-col lg:flex-row">
@@ -410,6 +429,7 @@ export function App() {
           <div className="max-w-[1360px] mx-auto w-full">
             {route === 'dashboard' && (
               <DashboardPage
+                isSuperAdmin={isSuperAdmin}
                 onNavigate={(nextRoute) =>
                   requestNavigation({ type: 'route', route: nextRoute })
                 }
@@ -425,6 +445,7 @@ export function App() {
 
             {route === 'agents' && (
               <AgentsPage
+                isSuperAdmin={isSuperAdmin}
                 onOpenAgent={(agentId) =>
                   requestNavigation({
                     type: 'openAgent',
@@ -441,6 +462,7 @@ export function App() {
               <AgentStudioPage
                 agentId={effectiveAgentId}
                 agents={agents}
+                isSuperAdmin={isSuperAdmin}
                 activeTab={studioTab}
                 onSelectAgent={(agentId) =>
                   requestNavigation({ type: 'selectAgent', agentId })
@@ -470,6 +492,10 @@ export function App() {
                 onNotify={notify}
                 onRefreshBadge={refreshMissingBadge}
               />
+            )}
+
+            {route === 'users' && isSuperAdmin && (
+              <UsersPage currentUser={user} onNotify={notify} />
             )}
           </div>
         </main>
@@ -611,18 +637,21 @@ export function App() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Kata Sandi Baru (min. 6 karakter) *
+                  Kata Sandi Baru (min. 8 karakter) *
                 </label>
                 <input
                   type={showPwFields ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={8}
                   value={pwForm.newPassword}
                   onChange={(e) =>
                     setPwForm({ ...pwForm, newPassword: e.target.value })
                   }
                   className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
                 />
+                <p className="text-[10.5px] text-slate-500 mt-1">
+                  Wajib huruf besar, huruf kecil, angka, dan simbol (contoh: Kominfo@2026).
+                </p>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -631,7 +660,7 @@ export function App() {
                 <input
                   type={showPwFields ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={8}
                   value={pwForm.confirmPassword}
                   onChange={(e) =>
                     setPwForm({ ...pwForm, confirmPassword: e.target.value })

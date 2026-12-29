@@ -29,8 +29,10 @@ function initSchema() {
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'admin',
+      role TEXT NOT NULL DEFAULT 'dinas_admin',
       unit TEXT NOT NULL DEFAULT 'Diskominfo Kabupaten Sleman',
+      assigned_agent_id TEXT DEFAULT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -155,6 +157,10 @@ function initSchema() {
   `);
 
   // Safe migrations for existing databases
+  ensureColumn('users', 'assigned_agent_id', 'TEXT DEFAULT NULL');
+  ensureColumn('users', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+  db.exec("UPDATE users SET role = 'super_admin' WHERE role = 'admin'");
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email))');
   ensureColumn('agents', 'agent_role', "TEXT NOT NULL DEFAULT 'specialized'");
   ensureColumn('agents', 'enable_router', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('agents', 'routing_keywords', "TEXT NOT NULL DEFAULT ''");
@@ -227,7 +233,7 @@ function getGlobalSettings() {
     openai_api_key: '',
     openai_model: 'gpt-4o-mini',
     organization_name: 'Dinas Komunikasi dan Informatika Kabupaten Sleman',
-    public_base_url: 'http://localhost:3001',
+    public_base_url: `http://localhost:${Number(process.env.PORT || 3001)}`,
   };
   for (const r of rows) {
     out[r.key] = r.value;
@@ -242,24 +248,27 @@ function setGlobalSetting(key, value) {
   ).run(key, String(value ?? ''));
 }
 
+const DEFAULT_DEMO_PASSWORD =
+  process.env.SIDA_DEFAULT_ADMIN_PASSWORD || 'Kominfo@2026';
+
 function seedInitialData() {
-  // Default admin account
+  // Default Super Admin account (menggunakan Gmail resmi agar sesuai standar validasi email)
   const existingAdmin = db
-    .prepare('SELECT id FROM users WHERE email = ?')
-    .get('admin@slemankab.go.id');
+    .prepare('SELECT id FROM users WHERE lower(email) = ?')
+    .get('superadmin.kominfo.sleman@gmail.com');
 
   if (!existingAdmin) {
-    const hash = bcrypt.hashSync('admin123', 10);
+    const hash = bcrypt.hashSync(DEFAULT_DEMO_PASSWORD, 10);
     db.prepare(
-      `INSERT INTO users (id, name, email, password_hash, role, unit)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO users (id, name, email, password_hash, role, unit, assigned_agent_id, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, 1)`
     ).run(
       crypto.randomUUID(),
-      'Admin Diskominfo Sleman',
-      'admin@slemankab.go.id',
+      'Super Admin Diskominfo',
+      'superadmin.kominfo.sleman@gmail.com',
       hash,
-      'admin',
-      'Bidang Layanan E-Government — Diskominfo Sleman'
+      'super_admin',
+      'Dinas Komunikasi dan Informatika Kab. Sleman'
     );
   }
 
@@ -285,33 +294,33 @@ const port = Number(process.env.PORT || 3001);
     {
       id: 'agent-portal-sleman',
       slug: 'portal-sleman',
-      name: 'SIDA Portal Pemkab Sleman',
-      opd_name: 'Dinas Komunikasi dan Informatika Kab. Sleman',
+      name: 'SIDA Web Dinas Kab. Sleman',
+      opd_name: 'Portal Web Resmi Pemerintah Kabupaten Sleman',
       agent_role: 'super',
       enable_router: 1,
-      routing_keywords: 'sleman, pemkab, kominfo, lapor sleman, ppid, kantor bupati, jam layanan',
+      routing_keywords: 'sleman, pemkab, portal sleman, kantor bupati, jam layanan, kalurahan, kapanewon, pengumuman',
       description:
-        'Super Agent utama website Pemerintah Kabupaten Sleman. Menjawab info umum Pemkab, mengecek status tiket Lapor Sleman (API), dan otomatis meneruskan pertanyaan spesialis ke Agent OPD terkait lewat AI Router.',
+        'Super Agent utama khusus Website Dinas & Portal Pemerintah Kabupaten Sleman. Menjawab informasi umum Pemkab Sleman, jam layanan, cek status Lapor Sleman (API), dan meneruskan pertanyaan teknis layanan Diskominfo lewat AI Router.',
       system_prompt:
-        'Anda adalah SIDA, Super Agent resmi Portal Pemerintah Kabupaten Sleman yang dikelola oleh Diskominfo Kabupaten Sleman. Bantu warga mendapatkan informasi resmi secara akurat, sopan, dan mudah dipahami.',
+        'Anda adalah SIDA, Asisten Virtual utama Website Dinas Pemerintah Kabupaten Sleman yang dikelola oleh Diskominfo Sleman. Bantu warga mendapatkan informasi resmi Pemkab secara akurat, sopan, dan mudah dipahami.',
       tone: 'ramah',
       welcome_message:
-        'Halo! Saya SIDA, Super Agent Resmi Pemerintah Kabupaten Sleman. Tanyakan info Pemkab, cek status tiket Lapor Sleman (misal LP-2026-001), atau layanan OPD seperti Dukcapil & Pariwisata — AI Router kami siap mengarahkan otomatis!',
+        'Halo, ada yang bisa saya bantu? Saya SIDA, asisten virtual Web Dinas Pemkab Sleman. Silakan tanyakan info layanan, jam kerja, atau cek status aduan Lapor Sleman di sini.',
       fallback_message:
-        'Mohon maaf, informasi mengenai pertanyaan tersebut belum tersedia di basis pengetahuan Portal Pemkab Sleman saat ini.',
+        'Mohon maaf, informasi mengenai pertanyaan tersebut belum tersedia di basis pengetahuan Web Dinas Pemkab Sleman saat ini.',
       escalation_info:
-        'Call Center Pemkab Sleman: (0274) 868405 | Email: kominfo@slemankab.go.id | Portal Pengaduan: lapor.slemankab.go.id',
+        'Call Center Pemkab Sleman: (0274) 868405 | Portal Pengaduan: lapor.slemankab.go.id',
       widget_config: {
-        primaryColor: '#1D4ED8',
-        headerTitle: 'SIDA — Pemkab Sleman',
-        headerSubtitle: 'Super Agent & AI Router 24 Jam',
-        avatarText: 'SD',
+        primaryColor: '#0A3C75',
+        headerTitle: 'SIDA — Web Dinas Sleman',
+        headerSubtitle: 'Portal Resmi Pemkab & AI Router',
+        avatarText: 'WS',
         position: 'bottom-right',
-        launcherLabel: 'Tanya SIDA',
+        launcherLabel: 'Tanya Web Sleman',
         quickPrompts: [
           'Jam operasional pelayanan Pemkab Sleman?',
           'Cek status laporan LP-2026-001',
-          'Syarat pembuatan KTP-el baru?',
+          'Cara mengajukan informasi PPID Diskominfo?',
         ],
       },
       sources: [
@@ -320,19 +329,13 @@ const port = Number(process.env.PORT || 3001);
           title: 'Profil & Jam Layanan Pemerintah Kabupaten Sleman',
           sourceUrl: 'https://slemankab.go.id/profil',
           content:
-            'Kabupaten Sleman merupakan salah satu kabupaten di Daerah Istimewa Yogyakarta yang terdiri dari 17 kapanewon (kecamatan) dan 86 kalurahan. Semboyan Kabupaten Sleman adalah "Sleman Sembada".\n\nAlamat Kompleks Kantor Pemerintah Kabupaten Sleman dan Dinas Komunikasi dan Informatika (Diskominfo) Kabupaten Sleman berada di Jl. Parasamya, Beran, Tridadi, Kapanewon Sleman, Kabupaten Sleman, Daerah Istimewa Yogyakarta 55511.\n\nJam operasional pelayanan tatap muka instansi Pemerintah Kabupaten Sleman berlangsung pada hari Senin hingga Kamis pukul 07.30–15.30 WIB, dan hari Jumat pukul 07.30–14.30 WIB. Hari Sabtu, Minggu, dan hari libur nasional pelayanan kantor tutup, namun layanan informasi digital SIDA aktif 24 jam.',
+            'Kabupaten Sleman merupakan salah satu kabupaten di Daerah Istimewa Yogyakarta yang terdiri dari 17 kapanewon (kecamatan) dan 86 kalurahan. Semboyan Kabupaten Sleman adalah "Sleman Sembada".\n\nAlamat Kompleks Kantor Pemerintah Kabupaten Sleman berada di Jl. Parasamya, Beran, Tridadi, Kapanewon Sleman, Kabupaten Sleman, Daerah Istimewa Yogyakarta 55511.\n\nJam operasional pelayanan tatap muka instansi Pemerintah Kabupaten Sleman berlangsung pada hari Senin hingga Kamis pukul 07.30–15.30 WIB, dan hari Jumat pukul 07.30–14.30 WIB. Hari Sabtu, Minggu, dan hari libur nasional pelayanan kantor tutup, namun layanan informasi digital SIDA aktif 24 jam.',
         },
         {
           type: 'faq',
           title: 'FAQ: Cara Mengajukan Pengaduan Lewat Lapor Sleman',
           content:
             'Pertanyaan: Bagaimana cara mengajukan pengaduan masyarakat atau keluhan layanan di Kabupaten Sleman?\nJawaban: Warga dapat menyampaikan laporan, aspirasi, maupun keluhan layanan publik melalui kanal resmi Lapor Sleman di website lapor.slemankab.go.id, aplikasi Sleman Smart Regency, atau melalui WhatsApp Center Pemkab Sleman. Sertakan uraian singkat kejadian, lokasi kapanewon/kalurahan, dan foto pendukung agar segera diteruskan ke OPD terkait untuk ditindaklanjuti maksimal 3 hari kerja.',
-        },
-        {
-          type: 'faq',
-          title: 'FAQ: Layanan Digital Diskominfo Kabupaten Sleman',
-          content:
-            'Pertanyaan: Apa saja layanan digital yang dikelola oleh Diskominfo Kabupaten Sleman?\nJawaban: Diskominfo Kabupaten Sleman mengelola Portal Resmi slemankab.go.id, layanan PPID (Pejabat Pengelola Informasi dan Dokumentasi) untuk permohonan informasi publik, layanan pengaduan Lapor Sleman, WiFi publik gratis di titik strategis kalurahan, pengelolaan subdomain *.slemankab.go.id bagi OPD, serta platform chatbot AI SIDA untuk membantu masyarakat mengakses informasi secara interaktif.',
         },
       ],
       connectors: [
@@ -346,133 +349,70 @@ const port = Number(process.env.PORT || 3001);
           trigger_keywords: 'cek status laporan, status tiket, lacak laporan, nomor tiket, lp-2026',
           param_name: 'kode',
           response_template:
-            '**Status Tiket Lapor Sleman ({{kode}})**\n- Perihal: {{judul}}\n- OPD Tujuan: {{opd}}\n- Status Terkini: **{{status}}**\n- Pembaruan Terakhir: {{updated_at}}\n- Catatan Petugas: {{catatan}}',
+            '**Status Tiket ({{kode}})**\n- Judul: {{judul}}\n- Status: **{{status}}**\n- Instansi: {{instansi}}',
         },
       ],
     },
     {
-      id: 'agent-dukcapil-sleman',
-      slug: 'dukcapil-sleman',
-      name: 'SIDA Layanan Dukcapil Sleman',
-      opd_name: 'Dinas Kependudukan dan Pencatatan Sipil Kab. Sleman',
+      id: 'agent-diskominfo-sleman',
+      slug: 'diskominfo-sleman',
+      name: 'SIDA Layanan Diskominfo Sleman',
+      opd_name: 'Dinas Komunikasi dan Informatika Kab. Sleman',
       agent_role: 'specialized',
       enable_router: 0,
       routing_keywords:
-        'ktp, ktp-el, e-ktp, kartu keluarga, kk, akta, kelahiran, kematian, pindah datang, skpwni, ikd, dukcapil, kependudukan, antrean dukcapil',
+        'kominfo, diskominfo, ppid, informasi publik, wifi, wifi padukuhan, internet desa, spbe, statistik, siber, sandi, gangguan wifi',
       description:
-        'Specialized Agent administrasi kependudukan: syarat KTP-el, Kartu Keluarga (KK), Akta Kelahiran, IKD, dan informasi antrean layanan Dukcapil Sleman.',
+        'Specialized Agent layanan khusus di bawah Dinas Komunikasi dan Informatika (Diskominfo) Kab. Sleman: PPID, WiFi Padukuhan, SPBE, pengelolaan portal/aplikasi OPD, dan pelaporan gangguan jaringan.',
       system_prompt:
-        'Anda adalah SIDA Dukcapil Sleman, asisten layanan administrasi kependudukan Kabupaten Sleman. Berikan informasi persyaratan berkas, prosedur, dan biaya (GRATIS) secara jelas dan akurat hanya dari dokumen Dukcapil.',
+        'Anda adalah SIDA Diskominfo Sleman, asisten layanan resmi Dinas Komunikasi dan Informatika Kabupaten Sleman. Berikan jawaban akurat seputar layanan PPID, pengajuan & gangguan WiFi Padukuhan, SPBE, dan layanan digital Kominfo hanya berdasarkan basis pengetahuan resmi.',
       tone: 'resmi',
       welcome_message:
-        'Selamat datang di Layanan Informasi Dukcapil Kabupaten Sleman. Silakan tanyakan syarat KTP-el, Kartu Keluarga, Akta Kelahiran, atau cek antrean loket hari ini. Seluruh layanan Dukcapil GRATIS.',
+        'Selamat datang di Layanan Informasi Diskominfo Kabupaten Sleman. Silakan tanyakan prosedur permohonan informasi publik (PPID), pengajuan/gangguan WiFi Padukuhan, atau layanan SPBE Diskominfo.',
       fallback_message:
-        'Mohon maaf, informasi layanan kependudukan tersebut belum ditemukan di basis pengetahuan Dukcapil Sleman.',
+        'Mohon maaf, informasi layanan Diskominfo tersebut belum tersedia di basis pengetahuan saat ini.',
       escalation_info:
-        'Kantor Dukcapil Sleman: Jl. KRT Pringgodiningrat No. 3 Beran Tridadi | WhatsApp Pelayanan: 0811-2658-000 | Website: dukcapil.slemankab.go.id',
+        'Diskominfo Sleman: Jl. Parasamya Beran Tridadi Sleman | Telp: (0274) 868405 | Portal: kominfo.slemankab.go.id',
       widget_config: {
         primaryColor: '#0F766E',
-        headerTitle: 'SIDA — Dukcapil Sleman',
-        headerSubtitle: 'Info KTP-el, KK & Akta (Gratis)',
-        avatarText: 'DC',
+        headerTitle: 'SIDA — Diskominfo Sleman',
+        headerSubtitle: 'Layanan PPID, WiFi Padukuhan & SPBE',
+        avatarText: 'KM',
         position: 'bottom-right',
-        launcherLabel: 'Info Dukcapil',
+        launcherLabel: 'Tanya Kominfo',
         quickPrompts: [
-          'Syarat pembuatan KTP-el baru?',
-          'Cek antrean loket Dukcapil hari ini',
-          'Syarat pembuatan Akta Kelahiran?',
+          'Cara mengajukan permohonan informasi PPID?',
+          'Syarat pengajuan titik baru WiFi Padukuhan?',
+          'Cek status laporan LP-2026-003',
         ],
       },
       sources: [
         {
           type: 'faq',
-          title: 'FAQ: Persyaratan Pembuatan KTP-el Baru & Penggantian',
+          title: 'FAQ: Permohonan Informasi Publik & Layanan PPID Diskominfo Sleman',
           content:
-            'Pertanyaan: Apa saja syarat membuat KTP-el baru atau mengganti KTP-el rusak/hilang di Kabupaten Sleman?\nJawaban: Syarat pembuatan KTP-el baru bagi penduduk usia 17 tahun: membawa fotokopi Kartu Keluarga (KK) terbaru dan melakukan perekaman biometrik di kantor Kapanewon atau Dinas Dukcapil Sleman. Untuk KTP-el rusak, cukup membawa KTP fisik yang rusak dan fotokopi KK. Untuk KTP-el hilang, wajib melampirkan Surat Keterangan Kehilangan dari Kepolisian dan fotokopi KK. Seluruh proses pengurusan KTP-el di Kabupaten Sleman tidak dipungut biaya (GRATIS).',
+            'Pertanyaan: Bagaimana prosedur mengajukan permohonan informasi publik melalui PPID Diskominfo Sleman?\nJawaban: Pemohon informasi dapat mengajukan permohonan secara daring melalui portal e-PPID Sleman atau datang ke meja layanan PPID Diskominfo Sleman dengan melampirkan identitas diri (KTP) serta rincian informasi yang dibutuhkan. Tanggapan awal diberikan paling lambat 10 hari kerja dan dapat diperpanjang maksimal 7 hari kerja sesuai UU KIP.',
         },
         {
           type: 'text',
-          title: 'Prosedur Pengurusan Kartu Keluarga (KK) & Akta Kelahiran Online',
-          sourceUrl: 'https://dukcapil.slemankab.go.id/layanan-online',
+          title: 'Pedoman Layanan WiFi Padukuhan & SPBE Diskominfo Sleman',
+          sourceUrl: 'https://kominfo.slemankab.go.id/',
           content:
-            'Pengurusan Kartu Keluarga (KK) baru karena menikah atau pindah datang memerlukan: fotokopi Buku Nikah/Akta Perkawinan, KK asli dari masing-masing orang tua atau Surat Keterangan Pindah (SKPWNI), serta mengisi formulir F-1.02.\n\nPersyaratan Akta Kelahiran bayi baru lahir meliputi: Surat Keterangan Kelahiran dari Rumah Sakit/Bidan/Puskesmas, fotokopi Buku Nikah/Akta Perkawinan orang tua, fotokopi KK dan KTP-el kedua orang tua, serta formulir F-2.01. Dokumen KK dan Akta Kelahiran kini diterbitkan secara elektronik dengan Tanda Tangan Elektronik (TTE) yang dapat dicetak mandiri menggunakan kertas HVS A4 80 gram melalui layanan online Dukcapil Sleman.',
+            'Dinas Komunikasi dan Informatika (Diskominfo) Kabupaten Sleman menyelenggarakan program WiFi Padukuhan gratis di titik publik strategis kalurahan guna mendukung literasi digital dan pembelajaran warga.\n\nPengajuan titik baru WiFi Padukuhan diusulkan oleh Pemerintah Kalurahan/Kapanewon melalui surat resmi kepada Kepala Diskominfo Sleman disertai titik koordinat dan penanggung jawab lokasi. Untuk laporan gangguan koneksi (seperti perangkat mati atau akses putus), warga atau pamong dapat melaporkan melalui Lapor Sleman maupun helpdesk Diskominfo agar segera ditangani teknisi.',
         },
       ],
       connectors: [
         {
-          name: 'Cek Antrean Loket Dukcapil Sleman',
+          name: 'Cek Status Gangguan Jaringan & Tiket Kominfo',
           description:
-            'Mengambil data live estimasi antrean loket pelayanan Dukcapil Sleman (KTP-el, Kartu Keluarga, Akta Kelahiran, dan IKD).',
+            'Mengecek status penanganan laporan gangguan WiFi publik dan layanan Diskominfo berdasarkan kode tiket (contoh: LP-2026-003).',
           method: 'GET',
-          url: `${localBase}/api/mock-opd/antrean-dukcapil`,
+          url: `${localBase}/api/mock-opd/lapor-status`,
           auth_type: 'none',
-          trigger_keywords: 'antrean, antrian, loket dukcapil, nomor antrean, ramai tidak',
-          param_name: '',
+          trigger_keywords: 'cek gangguan wifi, tiket kominfo, lp-2026-003, status jaringan, gangguan wifi',
+          param_name: 'kode',
           response_template:
-            '**Pantauan Antrean Live Dukcapil Sleman ({{tanggal}})**\n- Loket KTP-el: Nomor **{{loket_ktp}}** (Estimasi tunggu {{estimasi_ktp}})\n- Loket Kartu Keluarga: Nomor **{{loket_kk}}** (Estimasi tunggu {{estimasi_kk}})\n- Loket Akta & IKD: Nomor **{{loket_akta}}**\n- Status Pelayanan: {{status_layanan}}',
-        },
-      ],
-    },
-    {
-      id: 'agent-pariwisata-sleman',
-      slug: 'pariwisata-sleman',
-      name: 'SIDA Pariwisata Sleman',
-      opd_name: 'Dinas Pariwisata Kabupaten Sleman',
-      agent_role: 'specialized',
-      enable_router: 0,
-      routing_keywords:
-        'wisata, pariwisata, liburan, candi, prambanan, ratu boko, kaliurang, merapi, lava tour, jeep, tebing breksi, kuliner, jadah tempe, salak pondoh, oleh-oleh, desa wisata',
-      description:
-        'Specialized Agent informasi destinasi wisata, rute, jam buka, kuliner khas, dan kondisi kunjungan wisata di Kabupaten Sleman.',
-      system_prompt:
-        'Anda adalah SIDA Pariwisata Sleman, pemandu informasi wisata resmi Dinas Pariwisata Kabupaten Sleman. Jawab pertanyaan wisatawan mengenai destinasi, kuliner khas, dan agenda budaya Sleman secara ramah dan informatif.',
-      tone: 'ramah',
-      welcome_message:
-        'Sugeng rawuh di Sleman! Saya SIDA Pariwisata Sleman. Mau cari rekomendasi wisata alam Merapi, candi bersejarah, kuliner khas, atau cek kondisi wisata hari ini?',
-      fallback_message:
-        'Mohon maaf, informasi wisata tersebut belum tersedia di basis pengetahuan Dinas Pariwisata Sleman.',
-      escalation_info:
-        'Dinas Pariwisata Sleman: Jl. KRT Pringgodiningrat No. 13 Tridadi Sleman | Telp: (0274) 869613 | Website: pariwisata.slemankab.go.id',
-      widget_config: {
-        primaryColor: '#047857',
-        headerTitle: 'SIDA — Wisata Sleman',
-        headerSubtitle: 'Panduan Wisata & Kuliner Sleman',
-        avatarText: 'WS',
-        position: 'bottom-right',
-        launcherLabel: 'Info Wisata',
-        quickPrompts: [
-          'Rekomendasi wisata populer di Sleman?',
-          'Kuliner khas Kabupaten Sleman apa saja?',
-          'Cek kondisi & cuaca wisata Kaliurang hari ini',
-        ],
-      },
-      sources: [
-        {
-          type: 'text',
-          title: 'Destinasi Wisata Unggulan Kabupaten Sleman',
-          sourceUrl: 'https://pariwisata.slemankab.go.id/destinasi',
-          content:
-            'Kabupaten Sleman memiliki beragam destinasi wisata unggulan, antara lain:\n1. Kawasan Candi Prambanan & Candi Ratu Boko di Kapanewon Prambanan — wisata warisan budaya dunia yang buka setiap hari pukul 06.30–17.00 WIB.\n2. Kawasan Wisata Kaliurang & Lava Tour Merapi di Kapanewon Pakem dan Cangkringan — menawarkan udara sejuk lereng Gunung Merapi, Museum Ullen Sentalu, dan petualangan Jeep Merapi.\n3. Taman Tebing Breksi di Sambirejo, Prambanan — wisata geowisata pahatan tebing kapur yang populer untuk menikmati matahari terbenam, buka pukul 06.00–21.00 WIB.\n4. Desa Wisata Pentingsari & Brayut — destinasi wisata edukasi, budaya Jawa, dan pertanian.',
-        },
-        {
-          type: 'faq',
-          title: 'FAQ: Kuliner & Oleh-Oleh Khas Kabupaten Sleman',
-          content:
-            'Pertanyaan: Apa saja kuliner dan oleh-oleh khas Kabupaten Sleman?\nJawaban: Kuliner khas Kabupaten Sleman yang wajib dicoba antara lain Jadah Tempe Mbah Carik di Kaliurang, Sate Klathak dan Entok Slenget Kang Tanir di Turi, Ayam Goreng Kalasan, serta oleh-oleh buah Salak Pondoh Sleman yang terkenal manis dan renyah dari kawasan Turi dan Tempel.',
-        },
-      ],
-      connectors: [
-        {
-          name: 'Info Kondisi & Cuaca Wisata Sleman',
-          description:
-            'Mengambil informasi live kondisi cuaca, status kunjungan Kaliurang/Merapi, dan tingkat keramaian destinasi utama Kabupaten Sleman.',
-          method: 'GET',
-          url: `${localBase}/api/mock-opd/cuaca-wisata`,
-          auth_type: 'none',
-          trigger_keywords: 'cuaca wisata, kondisi kaliurang, kondisi merapi, keramaian wisata, buka tidak hari ini',
-          param_name: '',
-          response_template:
-            '**Info Kondisi Wisata Sleman Hari Ini ({{updated_at}})**\n- Kawasan Kaliurang & Merapi: {{kaliurang}}\n- Candi Prambanan: {{prambanan}}\n- Taman Tebing Breksi: {{breksi}}\n- Rekomendasi Dinas Pariwisata: {{rekomendasi}}',
+            '**Status Laporan Layanan Diskominfo ({{kode}})**\n- Perihal: {{judul}}\n- Unit Penangan: {{opd}}\n- Status Terkini: **{{status}}**\n- Pembaruan Terakhir: {{updated_at}}\n- Catatan Teknis: {{catatan}}',
         },
       ],
     },
@@ -561,21 +501,21 @@ const port = Number(process.env.PORT || 3001);
   const conv2 = crypto.randomUUID();
   db.prepare(
     `INSERT INTO conversations (id, agent_id, session_id, visitor_origin, status)
-     VALUES (?, 'agent-dukcapil-sleman', 'demo-session-02', 'https://dukcapil.slemankab.go.id', 'active')`
+     VALUES (?, 'agent-diskominfo-sleman', 'demo-session-02', 'https://kominfo.slemankab.go.id', 'active')`
   ).run(conv2);
 
   db.prepare(
     `INSERT INTO messages (id, conversation_id, agent_id, role, content, citations_json, confidence, answered, provider_used, latency_ms)
-     VALUES (?, ?, 'agent-dukcapil-sleman', 'user', 'Apakah bikin KTP hilang di Sleman bayar?', '[]', 0, 1, '', 0)`
+     VALUES (?, ?, 'agent-diskominfo-sleman', 'user', 'Bagaimana cara mengajukan permohonan informasi PPID Sleman?', '[]', 0, 1, '', 0)`
   ).run(crypto.randomUUID(), conv2);
 
   db.prepare(
     `INSERT INTO messages (id, conversation_id, agent_id, role, content, citations_json, confidence, answered, provider_used, latency_ms)
-     VALUES (?, ?, 'agent-dukcapil-sleman', 'assistant', 'Untuk KTP-el hilang, warga wajib melampirkan Surat Keterangan Kehilangan dari Kepolisian dan fotokopi KK. Seluruh proses pengurusan KTP-el di Kabupaten Sleman tidak dipungut biaya (GRATIS).', ?, 0.94, 1, 'local_rag', 18)`
+     VALUES (?, ?, 'agent-diskominfo-sleman', 'assistant', 'Pemohon dapat mengajukan permohonan secara daring melalui portal e-PPID Sleman atau datang ke meja layanan PPID Diskominfo Sleman dengan melampirkan KTP dan rincian informasi yang dibutuhkan.', ?, 0.94, 1, 'local_rag', 18)`
   ).run(
     crypto.randomUUID(),
     conv2,
-    JSON.stringify([{ title: 'FAQ: Persyaratan Pembuatan KTP-el Baru & Penggantian', type: 'faq' }])
+    JSON.stringify([{ title: 'FAQ: Permohonan Informasi Publik & Layanan PPID Diskominfo Sleman', type: 'faq' }])
   );
 
   db.prepare(
@@ -585,94 +525,190 @@ const port = Number(process.env.PORT || 3001);
 
   db.prepare(
     `INSERT INTO missing_questions (id, agent_id, question, visitor_origin, status)
-     VALUES (?, 'agent-pariwisata-sleman', 'Berapa harga tiket masuk Museum Gunungapi Merapi terbaru?', 'https://pariwisata.slemankab.go.id', 'open')`
+     VALUES (?, 'agent-diskominfo-sleman', 'Bagaimana alur pengajuan subdomain baru untuk website kalurahan?', 'https://kominfo.slemankab.go.id', 'open')`
   ).run(crypto.randomUUID());
 }
 
 /**
- * Idempotently upgrades existing default Sleman agents with Super Agent / AI Router
- * settings and demo API Connectors if the database was created prior to this update.
+ * Idempotently upgrades existing Sleman database to the 2-dinas layout
+ * (Web Dinas Pemkab Sleman + Layanan Diskominfo Sleman) and Gmail admin accounts.
  */
 function ensureDefaultAgenticUpgrades() {
   const port = Number(process.env.PORT || 3001);
   const baseUrl = `http://localhost:${port}`;
 
-  const portal = db.prepare("SELECT id, routing_keywords FROM agents WHERE id = 'agent-portal-sleman'").get();
-  if (portal && !portal.routing_keywords) {
+  // Sinkronkan URL demo internal (/api/mock-opd/*), response_template tiket, & public_base_url
+  db.prepare(
+    `UPDATE api_connectors
+     SET url = replace(url, substr(url, 1, instr(url, '/api/mock-opd/') - 1), ?)
+     WHERE url LIKE 'http://localhost:%/api/mock-opd/%'`
+  ).run(baseUrl);
+
+  db.prepare(
+    `UPDATE api_connectors
+     SET response_template = '**Status Tiket ({{kode}})**\n- Judul: {{judul}}\n- Status: **{{status}}**\n- Instansi: {{instansi}}'
+     WHERE url LIKE '%/api/mock-opd/lapor-status'`
+  ).run();
+
+  const curBase = db.prepare("SELECT value FROM settings WHERE key = 'public_base_url'").get();
+  if (curBase && /^http:\/\/localhost:\d+\/?$/i.test(curBase.value) && curBase.value !== baseUrl) {
+    setGlobalSetting('public_base_url', baseUrl);
+  }
+
+  // Hapus 2 dinas lama (Dukcapil & Pariwisata) agar sistem bersih tersisa 2 dinas saja
+  db.prepare("DELETE FROM agents WHERE id IN ('agent-dukcapil-sleman', 'agent-pariwisata-sleman')").run();
+
+  const portal = db
+    .prepare('SELECT id, name, welcome_message, widget_config_json FROM agents WHERE id = ?')
+    .get('agent-portal-sleman');
+  if (
+    portal &&
+    (portal.name === 'SIDA Portal Pemkab Sleman' ||
+      String(portal.welcome_message || '').includes('Dukcapil') ||
+      String(portal.welcome_message || '').includes('Asisten Virtual Resmi Web Dinas Pemerintah Kabupaten Sleman') ||
+      String(portal.widget_config_json || '').includes('KTP-el'))
+  ) {
+    const portalWidget = JSON.stringify({
+      primaryColor: '#0A3C75',
+      headerTitle: 'SIDA — Web Dinas Sleman',
+      headerSubtitle: 'Portal Resmi Pemkab & AI Router',
+      avatarText: 'WS',
+      position: 'bottom-right',
+      launcherLabel: 'Tanya Web Sleman',
+      quickPrompts: [
+        'Jam operasional pelayanan Pemkab Sleman?',
+        'Cek status laporan LP-2026-001',
+        'Cara mengajukan informasi PPID Diskominfo?',
+      ],
+    });
     db.prepare(
       `UPDATE agents
-       SET agent_role = 'super',
+       SET name = 'SIDA Web Dinas Kab. Sleman',
+           opd_name = 'Portal Web Resmi Pemerintah Kabupaten Sleman',
+           agent_role = 'super',
            enable_router = 1,
-           routing_keywords = 'sleman, pemkab, kominfo, lapor sleman, ppid, kantor bupati, jam layanan'
+           routing_keywords = 'sleman, pemkab, portal sleman, kantor bupati, jam layanan, kalurahan, kapanewon, pengumuman',
+           description = 'Super Agent utama khusus Website Dinas & Portal Pemerintah Kabupaten Sleman. Menjawab informasi umum Pemkab Sleman, jam layanan, cek status Lapor Sleman (API), dan meneruskan pertanyaan teknis layanan Diskominfo lewat AI Router.',
+           welcome_message = 'Halo, ada yang bisa saya bantu? Saya SIDA, asisten virtual Web Dinas Pemkab Sleman. Silakan tanyakan info layanan, jam kerja, atau cek status aduan Lapor Sleman di sini.',
+           escalation_info = 'Call Center Pemkab Sleman: (0274) 868405 | Portal Pengaduan: lapor.slemankab.go.id',
+           widget_config_json = ?
        WHERE id = 'agent-portal-sleman'`
-    ).run();
+    ).run(portalWidget);
   }
 
-  const dukcapil = db.prepare("SELECT id, routing_keywords FROM agents WHERE id = 'agent-dukcapil-sleman'").get();
-  if (dukcapil && !dukcapil.routing_keywords) {
+  let diskominfo = db.prepare('SELECT id FROM agents WHERE id = ?').get('agent-diskominfo-sleman');
+  if (!diskominfo) {
+    const widget = JSON.stringify({
+      primaryColor: '#0F766E',
+      headerTitle: 'SIDA — Diskominfo Sleman',
+      headerSubtitle: 'Layanan PPID, WiFi Padukuhan & SPBE',
+      avatarText: 'KM',
+      position: 'bottom-right',
+      launcherLabel: 'Tanya Kominfo',
+      quickPrompts: [
+        'Cara mengajukan permohonan informasi PPID?',
+        'Syarat pengajuan titik baru WiFi Padukuhan?',
+        'Cek status laporan LP-2026-003',
+      ],
+    });
     db.prepare(
-      `UPDATE agents
-       SET agent_role = 'specialized',
-           routing_keywords = 'ktp, ktp-el, e-ktp, kartu keluarga, kk, akta, kelahiran, kematian, pindah datang, skpwni, ikd, dukcapil, kependudukan, antrean dukcapil'
-       WHERE id = 'agent-dukcapil-sleman'`
-    ).run();
-  }
+      `INSERT INTO agents (
+        id, slug, name, opd_name, description, status, agent_role, enable_router, routing_keywords,
+        system_prompt, tone, llm_provider, llm_model, temperature, welcome_message, fallback_message,
+        escalation_info, allowed_domains, widget_config_json
+      ) VALUES (?, 'diskominfo-sleman', ?, ?, ?, 'active', 'specialized', 0, ?, ?, 'resmi', 'local_rag', '', 0.3, ?, ?, ?, '*', ?)`
+    ).run(
+      'agent-diskominfo-sleman',
+      'SIDA Layanan Diskominfo Sleman',
+      'Dinas Komunikasi dan Informatika Kab. Sleman',
+      'Specialized Agent layanan khusus di bawah Dinas Komunikasi dan Informatika (Diskominfo) Kab. Sleman: PPID, WiFi Padukuhan, SPBE, pengelolaan portal/aplikasi OPD, dan pelaporan gangguan jaringan.',
+      'kominfo, diskominfo, ppid, informasi publik, wifi, wifi padukuhan, internet desa, spbe, statistik, siber, sandi, gangguan wifi',
+      'Anda adalah SIDA Diskominfo Sleman, asisten layanan resmi Dinas Komunikasi dan Informatika Kabupaten Sleman. Berikan jawaban akurat seputar layanan PPID, pengajuan & gangguan WiFi Padukuhan, SPBE, dan layanan digital Kominfo hanya berdasarkan basis pengetahuan resmi.',
+      'Selamat datang di Layanan Informasi Diskominfo Kabupaten Sleman. Silakan tanyakan prosedur permohonan informasi publik (PPID), pengajuan/gangguan WiFi Padukuhan, atau layanan SPBE Diskominfo.',
+      'Mohon maaf, informasi layanan Diskominfo tersebut belum tersedia di basis pengetahuan saat ini.',
+      'Diskominfo Sleman: Jl. Parasamya Beran Tridadi Sleman | Telp: (0274) 868405 | Portal: kominfo.slemankab.go.id',
+      widget
+    );
 
-  const wisata = db.prepare("SELECT id, routing_keywords FROM agents WHERE id = 'agent-pariwisata-sleman'").get();
-  if (wisata && !wisata.routing_keywords) {
+    indexKnowledgeSource({
+      agentId: 'agent-diskominfo-sleman',
+      type: 'faq',
+      title: 'FAQ: Permohonan Informasi Publik & Layanan PPID Diskominfo Sleman',
+      rawContent:
+        'Pertanyaan: Bagaimana prosedur mengajukan permohonan informasi publik melalui PPID Diskominfo Sleman?\nJawaban: Pemohon informasi dapat mengajukan permohonan secara daring melalui portal e-PPID Sleman atau datang ke meja layanan PPID Diskominfo Sleman dengan melampirkan identitas diri (KTP) serta rincian informasi yang dibutuhkan. Tanggapan awal diberikan paling lambat 10 hari kerja dan dapat diperpanjang maksimal 7 hari kerja sesuai UU KIP.',
+    });
+
+    indexKnowledgeSource({
+      agentId: 'agent-diskominfo-sleman',
+      type: 'text',
+      title: 'Pedoman Layanan WiFi Padukuhan & SPBE Diskominfo Sleman',
+      sourceUrl: 'https://kominfo.slemankab.go.id/',
+      rawContent:
+        'Dinas Komunikasi dan Informatika (Diskominfo) Kabupaten Sleman menyelenggarakan program WiFi Padukuhan gratis di titik publik strategis kalurahan guna mendukung literasi digital dan pembelajaran warga.\n\nPengajuan titik baru WiFi Padukuhan diusulkan oleh Pemerintah Kalurahan/Kapanewon melalui surat resmi kepada Kepala Diskominfo Sleman disertai titik koordinat dan penanggung jawab lokasi. Untuk laporan gangguan koneksi (seperti perangkat mati atau akses putus), warga atau pamong dapat melaporkan melalui Lapor Sleman maupun helpdesk Diskominfo agar segera ditangani teknisi.',
+    });
+
     db.prepare(
-      `UPDATE agents
-       SET agent_role = 'specialized',
-           routing_keywords = 'wisata, pariwisata, liburan, candi, prambanan, ratu boko, kaliurang, merapi, lava tour, jeep, tebing breksi, kuliner, jadah tempe, salak pondoh, oleh-oleh, desa wisata'
-       WHERE id = 'agent-pariwisata-sleman'`
-    ).run();
-  }
-
-  const connCount = db.prepare('SELECT COUNT(*) AS cnt FROM api_connectors').get().cnt;
-  if (connCount === 0) {
-    const insertConnector = db.prepare(`
-      INSERT INTO api_connectors (
+      `INSERT INTO api_connectors (
         id, agent_id, name, description, method, url, auth_type, auth_value,
         headers_json, trigger_keywords, param_name, response_template, enabled
-      ) VALUES (?, ?, ?, ?, 'GET', ?, 'none', '', '{}', ?, ?, ?, 1)
-    `);
+      ) VALUES (?, 'agent-diskominfo-sleman', ?, ?, 'GET', ?, 'none', '', '{}', ?, 'kode', ?, 1)`
+    ).run(
+      crypto.randomUUID(),
+      'Cek Status Gangguan Jaringan & Tiket Kominfo',
+      'Mengecek status penanganan laporan gangguan WiFi publik dan layanan Diskominfo berdasarkan kode tiket (contoh: LP-2026-003).',
+      `${baseUrl}/api/mock-opd/lapor-status`,
+      'cek gangguan wifi, tiket kominfo, lp-2026-003, status jaringan, gangguan wifi',
+      '**Status Tiket ({{kode}})**\n- Judul: {{judul}}\n- Status: **{{status}}**\n- Instansi: {{instansi}}'
+    );
 
-    if (portal) {
-      insertConnector.run(
-        crypto.randomUUID(),
-        'agent-portal-sleman',
-        'Cek Status Tiket Lapor Sleman',
-        'Memeriksa status tindak lanjut laporan pengaduan warga secara langsung melalui API Lapor Sleman berdasarkan nomor tiket (contoh: LP-2026-001).',
-        `${baseUrl}/api/mock-opd/lapor-status`,
-        'cek status laporan, status tiket, lacak laporan, nomor tiket, lp-2026',
-        'kode',
-        '**Status Tiket Lapor Sleman ({{kode}})**\n- Perihal: {{judul}}\n- OPD Tujuan: {{opd}}\n- Status Terkini: **{{status}}**\n- Pembaruan Terakhir: {{updated_at}}\n- Catatan Petugas: {{catatan}}'
-      );
-    }
-    if (dukcapil) {
-      insertConnector.run(
-        crypto.randomUUID(),
-        'agent-dukcapil-sleman',
-        'Cek Antrean Loket Dukcapil Sleman',
-        'Mengambil data live estimasi antrean loket pelayanan Dukcapil Sleman (KTP-el, Kartu Keluarga, Akta Kelahiran, dan IKD).',
-        `${baseUrl}/api/mock-opd/antrean-dukcapil`,
-        'antrean, antrian, loket dukcapil, nomor antrean, ramai tidak',
-        '',
-        '**Pantauan Antrean Live Dukcapil Sleman ({{tanggal}})**\n- Loket KTP-el: Nomor **{{loket_ktp}}** (Estimasi tunggu {{estimasi_ktp}})\n- Loket Kartu Keluarga: Nomor **{{loket_kk}}** (Estimasi tunggu {{estimasi_kk}})\n- Loket Akta & IKD: Nomor **{{loket_akta}}**\n- Status Pelayanan: {{status_layanan}}'
-      );
-    }
-    if (wisata) {
-      insertConnector.run(
-        crypto.randomUUID(),
-        'agent-pariwisata-sleman',
-        'Info Kondisi & Cuaca Wisata Sleman',
-        'Mengambil informasi live kondisi cuaca, status kunjungan Kaliurang/Merapi, dan tingkat keramaian destinasi utama Kabupaten Sleman.',
-        `${baseUrl}/api/mock-opd/cuaca-wisata`,
-        'cuaca wisata, kondisi kaliurang, kondisi merapi, keramaian wisata, buka tidak hari ini',
-        '',
-        '**Info Kondisi Wisata Sleman Hari Ini ({{updated_at}})**\n- Kawasan Kaliurang & Merapi: {{kaliurang}}\n- Candi Prambanan: {{prambanan}}\n- Taman Tebing Breksi: {{breksi}}\n- Rekomendasi Dinas Pariwisata: {{rekomendasi}}'
-      );
-    }
+    const convKominfo = crypto.randomUUID();
+    db.prepare(
+      `INSERT INTO conversations (id, agent_id, session_id, visitor_origin, status)
+       VALUES (?, 'agent-diskominfo-sleman', 'demo-session-kominfo', 'https://kominfo.slemankab.go.id', 'active')`
+    ).run(convKominfo);
+    db.prepare(
+      `INSERT INTO messages (id, conversation_id, agent_id, role, content, citations_json, confidence, answered, provider_used, latency_ms)
+       VALUES (?, ?, 'agent-diskominfo-sleman', 'user', 'Bagaimana cara mengajukan permohonan informasi PPID Sleman?', '[]', 0, 1, '', 0)`
+    ).run(crypto.randomUUID(), convKominfo);
+    db.prepare(
+      `INSERT INTO messages (id, conversation_id, agent_id, role, content, citations_json, confidence, answered, provider_used, latency_ms)
+       VALUES (?, ?, 'agent-diskominfo-sleman', 'assistant', 'Pemohon dapat mengajukan permohonan secara daring melalui portal e-PPID Sleman atau datang ke meja layanan PPID Diskominfo Sleman dengan melampirkan KTP dan rincian informasi yang dibutuhkan.', ?, 0.94, 1, 'local_rag', 18)`
+    ).run(
+      crypto.randomUUID(),
+      convKominfo,
+      JSON.stringify([{ title: 'FAQ: Permohonan Informasi Publik & Layanan PPID Diskominfo Sleman', type: 'faq' }])
+    );
+
+    diskominfo = { id: 'agent-diskominfo-sleman' };
+  }
+
+  // Hapus akun lama @slemankab.go.id agar hanya menggunakan Gmail sesuai standar email aktif
+  db.prepare(
+    "DELETE FROM users WHERE lower(email) IN ('admin@slemankab.go.id', 'admin.dukcapil@slemankab.go.id', 'admin.pariwisata@slemankab.go.id')"
+  ).run();
+
+  const demoHash = bcrypt.hashSync(DEFAULT_DEMO_PASSWORD, 10);
+
+  const superRow = db
+    .prepare('SELECT id, password_hash FROM users WHERE lower(email) = ?')
+    .get('superadmin.kominfo.sleman@gmail.com');
+  if (!superRow) {
+    db.prepare(
+      `INSERT INTO users (id, name, email, password_hash, role, unit, assigned_agent_id, is_active)
+       VALUES (?, 'Super Admin Diskominfo', 'superadmin.kominfo.sleman@gmail.com', ?, 'super_admin', 'Dinas Komunikasi dan Informatika Kab. Sleman', NULL, 1)`
+    ).run(crypto.randomUUID(), demoHash);
+  } else if (bcrypt.compareSync('admin123', superRow.password_hash)) {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(demoHash, superRow.id);
+  }
+
+  const kominfoAdminCount = db
+    .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'dinas_admin'")
+    .get().cnt;
+  if (kominfoAdminCount === 0 && diskominfo) {
+    db.prepare(
+      `INSERT OR IGNORE INTO users (id, name, email, password_hash, role, unit, assigned_agent_id, is_active)
+       VALUES (?, 'Admin Layanan Diskominfo', 'admin.diskominfo.sleman@gmail.com', ?, 'dinas_admin', 'Dinas Komunikasi dan Informatika Kab. Sleman', 'agent-diskominfo-sleman', 1)`
+    ).run(crypto.randomUUID(), demoHash);
   }
 }
 

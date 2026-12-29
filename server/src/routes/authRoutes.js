@@ -1,7 +1,13 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { db } = require('../db');
-const { signToken, requireAuth } = require('../auth');
+const {
+  signToken,
+  requireAuth,
+  normalizeRole,
+  getUserWithAgent,
+  validatePasswordComplexity,
+} = require('../auth');
 
 const router = express.Router();
 
@@ -54,7 +60,9 @@ router.post('/login', (req, res) => {
   }
 
   const user = db
-    .prepare('SELECT id, name, email, password_hash, role, unit FROM users WHERE email = ?')
+    .prepare(
+      'SELECT id, name, email, password_hash, role, unit, assigned_agent_id, is_active FROM users WHERE email = ?'
+    )
     .get(String(email).trim().toLowerCase());
 
   if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
@@ -62,17 +70,29 @@ router.post('/login', (req, res) => {
     return res.status(401).json({ error: 'Email atau kata sandi tidak sesuai.' });
   }
 
+  if (!user.is_active) {
+    return res.status(403).json({
+      error: 'Akun admin Anda sedang dinonaktifkan oleh Super Admin Diskominfo.',
+    });
+  }
+
   loginFails.delete(ip);
-  const token = signToken(user);
+  const fullUser = getUserWithAgent(user.id) || {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: normalizeRole(user.role),
+    unit: user.unit,
+    assigned_agent_id: user.assigned_agent_id || null,
+    assigned_agent_name: null,
+    assigned_agent_opd: null,
+    assigned_agent_slug: null,
+    is_active: true,
+  };
+  const token = signToken(fullUser);
   return res.json({
     token,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      unit: user.unit,
-    },
+    user: fullUser,
   });
 });
 
@@ -88,10 +108,9 @@ router.post('/change-password', requireAuth, (req, res) => {
       .json({ error: 'Kata sandi saat ini dan kata sandi baru wajib diisi.' });
   }
   const cleanNew = String(newPassword);
-  if (cleanNew.length < 6) {
-    return res
-      .status(400)
-      .json({ error: 'Kata sandi baru minimal 6 karakter.' });
+  const pwCheck = validatePasswordComplexity(cleanNew, req.user?.email);
+  if (!pwCheck.ok) {
+    return res.status(400).json({ error: pwCheck.error });
   }
   if (cleanNew === String(currentPassword)) {
     return res

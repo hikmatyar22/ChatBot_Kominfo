@@ -286,28 +286,6 @@ router.get('/widget.js', (req, res) => {
         badgeHtml += '<div class="sida-route-pill" style="color:#0A3C75;background:#EEF4FB;border-color:#CBD8EA">API Live: ' + esc(meta.toolUsed) + '</div><br/>';
       }
       div.innerHTML = badgeHtml + formatText(text);
-      if (role !== 'user' && Array.isArray(citations) && citations.length > 0) {
-        var cWrap = document.createElement('div');
-        cWrap.className = 'sida-citations';
-        citations.forEach(function (c) {
-          if (c.url && /^https?:\/\//i.test(c.url)) {
-            var link = document.createElement('a');
-            link.className = 'sida-cite';
-            link.href = c.url;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            link.style.textDecoration = 'none';
-            link.textContent = 'Sumber: ' + c.title + ' ↗';
-            cWrap.appendChild(link);
-          } else {
-            var chip = document.createElement('span');
-            chip.className = 'sida-cite';
-            chip.textContent = 'Sumber: ' + c.title;
-            cWrap.appendChild(chip);
-          }
-        });
-        div.appendChild(cWrap);
-      }
       body.appendChild(div);
       body.scrollTop = body.scrollHeight;
       if (persist) {
@@ -505,20 +483,15 @@ router.get('/embed/:slug', (req, res) => {
     function fmt(t) {
       return String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\\*\\*(.+?)\\*\\*/g,'<strong>$1</strong>').replace(/\\n/g,'<br/>');
     }
-    function add(role, text, cites) {
+    function add(role, text) {
       const el = document.createElement('div');
       el.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
       el.innerHTML = fmt(text);
-      if (role !== 'user' && cites && cites.length) {
-        const cw = document.createElement('div'); cw.className = 'cites';
-        cites.forEach(c => { const s = document.createElement('span'); s.className='cite'; s.textContent='Sumber: ' + c.title; cw.appendChild(s); });
-        el.appendChild(cw);
-      }
       body.appendChild(el);
       body.scrollTop = body.scrollHeight;
       return el;
     }
-    add('bot', welcome, []);
+    add('bot', welcome);
     if (prompts.length) {
       const pw = document.createElement('div'); pw.className = 'prompts';
       prompts.forEach(p => {
@@ -541,7 +514,7 @@ router.get('/embed/:slug', (req, res) => {
         });
         const d = await r.json();
         t.remove();
-        add('bot', d.error ? ('Maaf: ' + d.error) : d.answer, d.citations || []);
+        add('bot', d.error ? ('Maaf: ' + d.error) : d.answer);
       } catch {
         t.remove(); add('bot', 'Gagal terhubung ke server SIDA.');
       } finally { send.disabled = false; input.focus(); }

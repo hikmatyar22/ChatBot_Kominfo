@@ -27,6 +27,7 @@ export type StudioTab =
 interface AgentStudioPageProps {
   agentId: string;
   agents: Agent[];
+  isSuperAdmin?: boolean;
   activeTab: StudioTab;
   onSelectAgent: (agentId: string) => void;
   onTabChange: (tab: StudioTab) => void;
@@ -71,6 +72,7 @@ const SECTION_LABELS: Record<
 export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
   agentId,
   agents,
+  isSuperAdmin = true,
   activeTab,
   onSelectAgent,
   onTabChange,
@@ -171,9 +173,7 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
     (agent.source_count || 0) + (agent.connector_count || 0);
   const hasKnowledge = totalKnowledge > 0;
   const aiReady =
-    agent.llm_provider === 'local_rag' ||
-    agent.llm_provider === 'ollama' ||
-    Boolean(agent.llm_api_key_set);
+    agent.llm_provider === 'ollama' || Boolean(agent.llm_api_key_set);
   const isPublished = agent.status === 'active';
 
   const readinessItems: Array<{
@@ -198,9 +198,9 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
           ? 'Gemini siap'
           : agent.llm_provider === 'groq'
           ? 'Groq siap'
-          : agent.llm_provider === 'ollama'
-          ? 'Ollama Lokal'
-          : 'Dokumen Lokal'
+          : 'Ollama Lokal'
+        : agent.llm_provider === 'local_rag'
+        ? 'AI belum diatur'
         : 'API Key belum diisi',
       targetTab: 'config',
     },
@@ -239,7 +239,7 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
 
           {/* Right: Compact Searchable Chatbot Switcher + Simulasi + Hapus */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {agents.length > 0 && (
+            {agents.length > 0 && isSuperAdmin ? (
               <div ref={switcherRef} className="relative">
                 <button
                   type="button"
@@ -345,6 +345,15 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
                   </div>
                 )}
               </div>
+            ) : (
+              <div className="inline-flex items-center gap-2 pl-2.5 pr-3 py-1.5 rounded-xl border border-[#CBD8EA] bg-[#F6F9FC] max-w-[270px]">
+                <span className="w-6 h-6 rounded-lg bg-[#0A3C75] text-white font-bold text-[10px] flex items-center justify-center shrink-0">
+                  {agent.widget_config?.avatarText || 'SD'}
+                </span>
+                <span className="text-xs font-bold text-slate-800 truncate">
+                  {agent.name}
+                </span>
+              </div>
             )}
 
             <a
@@ -358,14 +367,16 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
               <span>Simulasi</span>
             </a>
 
-            <button
-              type="button"
-              onClick={() => setShowDeleteModal(true)}
-              title="Hapus chatbot ini"
-              className="p-2 rounded-xl bg-white border border-slate-300 text-slate-600 hover:bg-[#F6F9FC] cursor-pointer transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(true)}
+                title="Hapus chatbot ini"
+                className="p-2 rounded-xl bg-white border border-slate-300 text-slate-600 hover:bg-[#F6F9FC] cursor-pointer transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -416,6 +427,7 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
         {activeTab === 'config' && (
           <ConfigTab
             agent={agent}
+            isSuperAdmin={isSuperAdmin}
             onUpdated={handleAgentUpdated}
             onNotify={onNotify}
             onDirtyChange={onDirtyChange}

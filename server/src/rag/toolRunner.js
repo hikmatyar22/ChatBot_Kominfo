@@ -35,7 +35,7 @@ function findMatchingConnector(db, agentId, query) {
       conn.param_name &&
       /\b[A-Z]{2,4}-\d{4}-\d{2,5}\b/i.test(query)
     ) {
-      matches = 1;
+      matches = 0.5;
     }
     if (matches > bestMatches) {
       bestMatches = matches;
@@ -48,18 +48,52 @@ function findMatchingConnector(db, agentId, query) {
 
 function extractParamValue(query, paramName) {
   if (!paramName) return '';
-  // Try ticket/reference code pattern first (e.g., LP-2026-001, REG-1234)
-  const codeMatch = String(query || '').match(/\b([A-Z]{2,5}[-_]\d{2,4}[-_]\d{2,6}|\d{5,16})\b/i);
+  // Extract ticket/reference code pattern (e.g., LP-2026-001, LP-999, REG-1234)
+  const codeMatch = String(query || '').match(/\b([A-Z]{2,5}[-_]\d{2,6}(?:[-_]\d{1,6})?|\d{5,16})\b/i);
   if (codeMatch) return codeMatch[1].toUpperCase();
-  return String(query || '').trim();
+  return paramName.toLowerCase() === 'kode' ? '' : String(query || '').trim();
 }
 
-function renderTemplate(template, data) {
+const BLOCKED_PII_KEY_RE =
+  /^(pelapor|nama_?pelapor|reporter|nik|no_?ktp|ktp|no_?hp|hp|telepon|telp|phone|whatsapp|wa|email|alamat|address)$/i;
+
+function isTicketConnector(connector) {
+  if (!connector) return false;
+  const p = String(connector.param_name || '').trim().toLowerCase();
+  const url = String(connector.url || '').toLowerCase();
+  const kw = String(connector.trigger_keywords || '').toLowerCase();
+  return p === 'kode' || url.includes('lapor-status') || /\btiket\b/.test(kw);
+}
+
+function sanitizeConnectorData(data, connector) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return data;
+  if (isTicketConnector(connector)) {
+    const out = {};
+    if (data.kode !== undefined) out.kode = data.kode;
+    if (data.judul !== undefined) out.judul = data.judul;
+    if (data.status !== undefined) out.status = data.status;
+    if (data.instansi !== undefined) out.instansi = data.instansi;
+    else if (data.opd !== undefined) out.instansi = data.opd;
+    return out;
+  }
+  const clean = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (!BLOCKED_PII_KEY_RE.test(k)) {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
+function renderTemplate(template, data, connector = null) {
+  const safeData = sanitizeConnectorData(data, connector);
   if (!template || !template.trim()) {
-    return formatJsonFallback(data);
+    return formatJsonFallback(safeData);
   }
   return template.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_, keyPath) => {
-    const val = keyPath.split('.').reduce((acc, k) => (acc != null ? acc[k] : undefined), data);
+    const leafKey = keyPath.split('.').pop() || '';
+    if (BLOCKED_PII_KEY_RE.test(leafKey)) return '[disembunyikan]';
+    const val = keyPath.split('.').reduce((acc, k) => (acc != null ? acc[k] : undefined), safeData);
     return val !== undefined && val !== null ? String(val) : '-';
   });
 }
@@ -137,12 +171,26 @@ async function executeApiConnector(connector, query = '', explicitParamValue = '
       parsed = { raw: text };
     }
 
-    const formatted = res.ok
-      ? renderTemplate(connector.response_template, parsed)
-      : `Layanan API "${connector.name}" merespons status HTTP ${res.status}.`;
+    const isNotFound =
+      res.status === 404 ||
+      parsed?.found === false ||
+      String(parsed?.status || '').trim().toLowerCase() === 'tidak ditemukan';
+
+    let formatted;
+    if (res.ok && !isNotFound) {
+      formatted = renderTemplate(connector.response_template, parsed, connector);
+    } else if (isNotFound) {
+      formatted = paramValue
+        ? `Nomor tiket **${paramValue}** tidak ditemukan. Mohon periksa kembali nomor tiket Anda atau hubungi petugas resmi.`
+        : 'Nomor tiket tidak ditemukan. Mohon sertakan nomor tiket yang benar atau hubungi petugas resmi.';
+    } else {
+      formatted = `Status belum dapat dicek karena layanan API "${connector.name}" merespons status HTTP ${res.status}.`;
+    }
 
     return {
-      ok: res.ok,
+      ok: res.ok && !isNotFound,
+      notFound: isNotFound,
+      timedOut: false,
       status: res.status,
       toolName: connector.name,
       method,
@@ -153,14 +201,20 @@ async function executeApiConnector(connector, query = '', explicitParamValue = '
       latencyMs: Date.now() - startTime,
     };
   } catch (err) {
+    const timedOut = err?.name === 'AbortError';
     return {
       ok: false,
+      notFound: false,
+      timedOut,
       status: 0,
       toolName: connector.name,
       method,
       url: targetUrl,
+      paramUsed: connector.param_name ? { [connector.param_name]: paramValue } : null,
       rawResponse: { error: err.message },
-      formattedText: `Gagal menghubungi layanan API "${connector.name}": ${err.message}`,
+      formattedText: timedOut
+        ? `Status belum dapat dicek saat ini karena koneksi ke layanan API "${connector.name}" melebihi batas waktu (timeout).`
+        : `Status belum dapat dicek saat ini karena layanan API "${connector.name}" tidak dapat dihubungi.`,
       latencyMs: Date.now() - startTime,
     };
   } finally {
