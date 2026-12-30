@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Bot, Sparkles, AlertCircle } from 'lucide-react';
+import { Save, Bot, AlertCircle } from 'lucide-react';
 import { apiRequest } from '../../api';
 import type { Agent } from '../../types';
 
@@ -9,27 +9,6 @@ interface BasicTabProps {
   onNotify: (msg: string, type?: 'success' | 'error') => void;
   onDirtyChange?: (dirty: boolean) => void;
 }
-
-const PERSONA_TEMPLATES = [
-  {
-    label: 'Resmi Instansi',
-    tone: 'resmi' as const,
-    prompt:
-      'Anda adalah asisten virtual resmi Pemerintah Kabupaten Sleman. Sampaikan informasi layanan publik secara formal, sopan, jelas, dan hanya berdasarkan dokumen resmi pada basis pengetahuan.',
-  },
-  {
-    label: 'Ramah & Santai',
-    tone: 'ramah' as const,
-    prompt:
-      'Anda adalah SIDA, asisten virtual ramah yang membantu warga Kabupaten Sleman dengan bahasa sehari-hari yang hangat, mudah dipahami, dan terstruktur tanpa mengarang fakta di luar dokumen.',
-  },
-  {
-    label: 'Ringkas & Poin',
-    tone: 'ringkas' as const,
-    prompt:
-      'Anda adalah asisten informasi cepat Diskominfo Sleman. Jawab pertanyaan warga secara singkat, langsung pada inti, dan gunakan poin-poin langkah jika menjelaskan prosedur.',
-  },
-];
 
 export const BasicTab: React.FC<BasicTabProps> = ({
   agent,
@@ -235,41 +214,13 @@ export const BasicTab: React.FC<BasicTabProps> = ({
 
         {/* Bagian 2: Cara Chatbot Menjawab */}
         <section className="pt-5 border-t border-slate-100 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-[#0A3C75] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
-                2
-              </span>
-              <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0A3C75]">
-                Cara Chatbot Menjawab
-              </h4>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {PERSONA_TEMPLATES.map((tpl) => {
-                const active = form.tone === tpl.tone;
-                return (
-                  <button
-                    key={tpl.label}
-                    type="button"
-                    onClick={() => {
-                      setForm({ ...form, tone: tpl.tone, system_prompt: tpl.prompt });
-                      if (fieldErrors.system_prompt) {
-                        setFieldErrors((prev) => ({ ...prev, system_prompt: '' }));
-                      }
-                    }}
-                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#0A3C75] text-white border-[#0A3C75]'
-                        : 'bg-white border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75]'
-                    }`}
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    {tpl.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex items-center gap-2">
+            <span className="w-5 h-5 rounded-full bg-[#0A3C75] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
+              2
+            </span>
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0A3C75]">
+              Cara Chatbot Menjawab
+            </h4>
           </div>
 
           <div>
@@ -285,7 +236,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
                   setFieldErrors((prev) => ({ ...prev, system_prompt: '' }));
                 }
               }}
-              placeholder="Pilih template di kanan atas atau tulis arahan cara chatbot melayani pertanyaan warga..."
+              placeholder="Tulis arahan cara chatbot melayani pertanyaan warga..."
               className={`w-full px-3.5 py-2.5 text-sm rounded-xl border outline-none ${
                 fieldErrors.system_prompt
                   ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'

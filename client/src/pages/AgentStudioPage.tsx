@@ -158,7 +158,6 @@ export const AgentStudioPage: React.FC<AgentStudioPageProps> = ({
     <div className="space-y-5">
       {/* Formal Diskominfo Navy Masthead (Unified with Beranda & Chatbot/Pengelola) */}
       <div className="relative rounded-xl bg-gradient-to-r from-[#072B56] via-[#0A3C75] to-[#124C8E] text-white shadow-[0_4px_18px_rgba(10,60,117,0.16)] border border-[#0A3C75]">
-        <div className="h-[3px] w-full rounded-t-xl bg-gradient-to-r from-[#D4A64A] via-[#E6C574] to-[#D4A64A]/60" />
         <div className="px-5 py-4 sm:px-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             {/* Left: Section Icon + OPD Eyebrow + Title */}

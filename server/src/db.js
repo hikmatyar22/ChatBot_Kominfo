@@ -155,6 +155,10 @@ function initSchema() {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
     );
+
+    CREATE INDEX IF NOT EXISTS idx_conversations_agent_updated ON conversations(agent_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_messages_conv_created ON messages(conversation_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_missing_questions_agent_status ON missing_questions(agent_id, status, created_at DESC);
   `);
 
   // Safe migrations for existing databases
@@ -170,6 +174,7 @@ function initSchema() {
   ensureColumn('agents', 'llm_base_url', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('agents', 'allow_general_ai', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('knowledge_sources', 'links_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn('missing_questions', 'ask_count', 'INTEGER NOT NULL DEFAULT 1');
   db.exec("UPDATE agents SET llm_provider = 'local_rag' WHERE llm_provider = 'global' OR llm_provider = ''");
 }
 
@@ -757,23 +762,24 @@ function ensureDefaultAgenticUpgrades() {
     diskominfo = { id: 'agent-diskominfo-sleman' };
   }
 
-  // Hapus akun lama @slemankab.go.id agar hanya menggunakan Gmail sesuai standar email aktif
+  // Hapus akun lama @slemankab.go.id
   db.prepare(
     "DELETE FROM users WHERE lower(email) IN ('admin@slemankab.go.id', 'admin.dukcapil@slemankab.go.id', 'admin.pariwisata@slemankab.go.id')"
   ).run();
 
   const demoHash = bcrypt.hashSync(DEFAULT_DEMO_PASSWORD, 10);
+  const demoEnc = encryptPassword(DEFAULT_DEMO_PASSWORD);
 
   const superRow = db
-    .prepare('SELECT id, password_hash FROM users WHERE lower(email) = ?')
-    .get('superadmin.kominfo.sleman@gmail.com');
+    .prepare("SELECT id, password_hash FROM users WHERE role IN ('super_admin', 'admin') LIMIT 1")
+    .get();
   if (!superRow) {
     db.prepare(
-      `INSERT INTO users (id, name, email, password_hash, role, unit, assigned_agent_id, is_active)
-       VALUES (?, 'Super Admin Diskominfo', 'superadmin.kominfo.sleman@gmail.com', ?, 'super_admin', 'Dinas Komunikasi dan Informatika Kab. Sleman', NULL, 1)`
-    ).run(crypto.randomUUID(), demoHash);
+      `INSERT INTO users (id, name, email, password_hash, password_enc, role, unit, assigned_agent_id, is_active)
+       VALUES (?, 'Super Admin Diskominfo', 'superadmin_sleman', ?, ?, 'super_admin', 'Dinas Komunikasi dan Informatika Kab. Sleman', ?, 1)`
+    ).run(crypto.randomUUID(), demoHash, demoEnc, portalSuperAgent?.id || null);
   } else if (bcrypt.compareSync('admin123', superRow.password_hash)) {
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(demoHash, superRow.id);
+    db.prepare('UPDATE users SET password_hash = ?, password_enc = ? WHERE id = ?').run(demoHash, demoEnc, superRow.id);
   }
 
   const kominfoAdminCount = db
@@ -781,9 +787,9 @@ function ensureDefaultAgenticUpgrades() {
     .get().cnt;
   if (kominfoAdminCount === 0 && diskominfo) {
     db.prepare(
-      `INSERT OR IGNORE INTO users (id, name, email, password_hash, role, unit, assigned_agent_id, is_active)
-       VALUES (?, 'Admin Layanan Diskominfo', 'admin.diskominfo.sleman@gmail.com', ?, 'dinas_admin', 'Dinas Komunikasi dan Informatika Kab. Sleman', 'agent-diskominfo-sleman', 1)`
-    ).run(crypto.randomUUID(), demoHash);
+      `INSERT OR IGNORE INTO users (id, name, email, password_hash, password_enc, role, unit, assigned_agent_id, is_active)
+       VALUES (?, 'Admin Layanan Diskominfo', 'admin_diskominfo', ?, ?, 'dinas_admin', 'Dinas Komunikasi dan Informatika Kab. Sleman', 'agent-diskominfo-sleman', 1)`
+    ).run(crypto.randomUUID(), demoHash, demoEnc);
   }
 }
 

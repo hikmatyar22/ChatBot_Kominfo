@@ -107,12 +107,21 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [loading, setLoading] = useState(true);
 
-  // Conversations state
+  // Conversations state (server-side filtered & paginated)
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [convTotal, setConvTotal] = useState(0);
+  const [convTotalPages, setConvTotalPages] = useState(1);
+  const [topQuestions, setTopQuestions] = useState<
+    Array<{ question: string; count: number }>
+  >([]);
   const [convSearch, setConvSearch] = useState('');
+  const [debouncedConvSearch, setDebouncedConvSearch] = useState('');
   const [convStatusFilter, setConvStatusFilter] = useState<
     'all' | 'answered' | 'unanswered'
   >('all');
+  const [convPeriod, setConvPeriod] = useState<'all' | 'today' | '7d' | '30d'>(
+    'all'
+  );
   const [convPage, setConvPage] = useState(1);
 
   // Transcript detail modal
@@ -138,26 +147,50 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
 
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<{
-    type: 'conversation' | 'missing';
+    type: 'conversation' | 'bulk_conversations' | 'missing' | 'bulk_missing';
     id: string;
     label: string;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  useEffect(() => {
+    if (!convSearch.trim()) {
+      setDebouncedConvSearch('');
+      return;
+    }
+    const timer = setTimeout(() => setDebouncedConvSearch(convSearch.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [convSearch]);
+
   async function loadAll() {
     setLoading(true);
     try {
+      const convParams = new URLSearchParams({
+        page: String(convPage),
+        limit: String(PAGE_SIZE),
+        status: convStatusFilter,
+        period: convPeriod,
+      });
+      if (selectedAgentId) convParams.set('agentId', selectedAgentId);
+      if (debouncedConvSearch) convParams.set('search', debouncedConvSearch);
+
       const [agRes, convRes, mqRes] = await Promise.all([
         apiRequest<{ agents: Agent[] }>('/api/agents'),
-        apiRequest<{ conversations: ConversationItem[] }>(
-          `/api/conversations${selectedAgentId ? `?agentId=${selectedAgentId}` : ''}`
-        ),
+        apiRequest<{
+          conversations: ConversationItem[];
+          total?: number;
+          totalPages?: number;
+          topQuestions?: Array<{ question: string; count: number }>;
+        }>(`/api/conversations?${convParams.toString()}`),
         apiRequest<{ missingQuestions: MissingQuestion[] }>(
-          `/api/missing-questions${selectedAgentId ? `?agentId=${selectedAgentId}` : ''}`
+          `/api/missing-questions${selectedAgentId ? `?agentId=${encodeURIComponent(selectedAgentId)}` : ''}`
         ),
       ]);
       setAgents(agRes.agents);
       setConversations(convRes.conversations);
+      setConvTotal(convRes.total ?? convRes.conversations.length);
+      setConvTotalPages(Math.max(1, convRes.totalPages ?? 1));
+      setTopQuestions(convRes.topQuestions || []);
       setMissingList(mqRes.missingQuestions);
     } catch (err: any) {
       onNotify(err.message, 'error');
@@ -168,11 +201,11 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
 
   useEffect(() => {
     loadAll();
-  }, [selectedAgentId]);
+  }, [selectedAgentId, convPage, convStatusFilter, convPeriod, debouncedConvSearch]);
 
   useEffect(() => {
     setConvPage(1);
-  }, [convSearch, convStatusFilter, selectedAgentId]);
+  }, [debouncedConvSearch, convStatusFilter, convPeriod, selectedAgentId]);
 
   useEffect(() => {
     setMissingPage(1);
@@ -243,6 +276,31 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
           setViewingConv(null);
         }
         onNotify('Riwayat percakapan berhasil dihapus.');
+      } else if (deleteTarget.type === 'bulk_conversations') {
+        const q = selectedAgentId
+          ? `?agentId=${encodeURIComponent(selectedAgentId)}`
+          : '';
+        const res = await apiRequest<{ deletedCount?: number }>(
+          `/api/conversations${q}`,
+          { method: 'DELETE' }
+        );
+        setViewingConv(null);
+        setConvPage(1);
+        onNotify(
+          `${res.deletedCount ?? 0} sesi percakapan berhasil dibersihkan.`
+        );
+      } else if (deleteTarget.type === 'bulk_missing') {
+        const q = selectedAgentId
+          ? `?agentId=${encodeURIComponent(selectedAgentId)}`
+          : '';
+        const res = await apiRequest<{ deletedCount?: number }>(
+          `/api/missing-questions${q}`,
+          { method: 'DELETE' }
+        );
+        setMissingPage(1);
+        onNotify(
+          `${res.deletedCount ?? 0} pertanyaan evaluasi berhasil dibersihkan.`
+        );
       } else {
         await apiRequest(`/api/missing-questions/${deleteTarget.id}`, {
           method: 'DELETE',
@@ -259,33 +317,13 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
     }
   }
 
-  // Filtering: Conversations
   const hasConvFilter =
     convSearch.trim() !== '' ||
     convStatusFilter !== 'all' ||
+    convPeriod !== 'all' ||
     selectedAgentId !== '';
 
-  const filteredConvs = conversations.filter((c) => {
-    const q = convSearch.trim().toLowerCase();
-    const matchText =
-      !q ||
-      c.agent_name.toLowerCase().includes(q) ||
-      c.opd_name.toLowerCase().includes(q) ||
-      (c.last_question || '').toLowerCase().includes(q) ||
-      (c.visitor_origin || '').toLowerCase().includes(q);
-    const hasUnanswered = (c.unanswered_count || 0) > 0;
-    const matchStatus =
-      convStatusFilter === 'all' ||
-      (convStatusFilter === 'unanswered' ? hasUnanswered : !hasUnanswered);
-    return matchText && matchStatus;
-  });
-
-  const convTotalPages = Math.max(1, Math.ceil(filteredConvs.length / PAGE_SIZE));
   const safeConvPage = Math.min(convPage, convTotalPages);
-  const paginatedConvs = filteredConvs.slice(
-    (safeConvPage - 1) * PAGE_SIZE,
-    safeConvPage * PAGE_SIZE
-  );
 
   // Filtering: Missing Questions
   const hasMissingFilter =
@@ -320,7 +358,6 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
     <div className="space-y-5">
       {/* Formal Diskominfo Masthead */}
       <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-[#072B56] via-[#0A3C75] to-[#124C8E] text-white shadow-[0_4px_18px_rgba(10,60,117,0.16)] border border-[#0A3C75]">
-        <div className="h-[3px] w-full bg-gradient-to-r from-[#D4A64A] via-[#E6C574] to-[#D4A64A]/60" />
         <div className="px-5 py-4 sm:px-6 sm:py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-xl bg-white/12 border border-white/20 text-white flex items-center justify-center shrink-0">
@@ -376,7 +413,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                     Daftar Sesi Percakapan Warga
                   </h2>
                   <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[#0A3C75] shrink-0 tabular-nums">
-                    {filteredConvs.length}
+                    {convTotal}
                   </span>
                 </div>
                 <p className="text-[11.5px] text-slate-500 truncate">
@@ -398,6 +435,17 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
               </div>
 
               <select
+                value={convPeriod}
+                onChange={(e) => setConvPeriod(e.target.value as any)}
+                className="px-3 py-2 text-xs bg-white rounded-lg border border-[#CBD8EA] text-slate-700 font-semibold focus:border-[#0A3C75] outline-none"
+              >
+                <option value="all">Semua Waktu</option>
+                <option value="today">Hari Ini</option>
+                <option value="7d">7 Hari Terakhir</option>
+                <option value="30d">30 Hari Terakhir</option>
+              </select>
+
+              <select
                 value={convStatusFilter}
                 onChange={(e) => setConvStatusFilter(e.target.value as any)}
                 className="px-3 py-2 text-xs bg-white rounded-lg border border-[#CBD8EA] text-slate-700 font-semibold focus:border-[#0A3C75] outline-none"
@@ -412,7 +460,9 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                 disabled={!hasConvFilter}
                 onClick={() => {
                   setConvSearch('');
+                  setDebouncedConvSearch('');
                   setConvStatusFilter('all');
+                  setConvPeriod('all');
                   setSelectedAgentId('');
                 }}
                 className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold shrink-0 transition-colors ${
@@ -424,14 +474,73 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                 <RotateCcw className="w-3.5 h-3.5" />
                 Atur Ulang
               </button>
+
+              {convTotal > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const scopeName = selectedAgentId
+                      ? agents.find((a) => a.id === selectedAgentId)?.name || 'chatbot terpilih'
+                      : 'semua chatbot yang tampil';
+                    setDeleteTarget({
+                      type: 'bulk_conversations',
+                      id: selectedAgentId || 'all',
+                      label: `seluruh riwayat percakapan pada ${scopeName}`,
+                    });
+                  }}
+                  title="Bersihkan seluruh riwayat percakapan pada cakupan chatbot aktif"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-600 hover:border-red-600 text-red-700 hover:text-white text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Bersihkan
+                </button>
+              )}
             </div>
           </div>
+
+          {topQuestions.length > 0 && (
+            <div className="px-5 py-2.5 bg-[#F8FAFD] border-b border-slate-200/70 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
+                Pertanyaan Terbanyak:
+              </span>
+              {topQuestions.map((tq) => {
+                const isSelected =
+                  convSearch.trim().toLowerCase() === tq.question.toLowerCase();
+                return (
+                  <button
+                    key={tq.question}
+                    type="button"
+                    onClick={() =>
+                      setConvSearch(isSelected ? '' : tq.question)
+                    }
+                    title={`Klik untuk menyaring sesi dengan "${tq.question}"`}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer max-w-[260px] ${
+                      isSelected
+                        ? 'bg-[#0A3C75] text-white border-[#0A3C75]'
+                        : 'bg-white border-[#CBD8EA] text-slate-700 hover:border-[#0A3C75] hover:text-[#0A3C75]'
+                    }`}
+                  >
+                    <span className="truncate">{tq.question}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums shrink-0 ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#EEF4FB] text-[#0A3C75]'
+                      }`}
+                    >
+                      {tq.count}x
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {loading ? (
             <div className="p-10 text-center text-sm text-slate-400">
               Memuat riwayat percakapan...
             </div>
-          ) : filteredConvs.length === 0 ? (
+          ) : conversations.length === 0 ? (
             <div className="p-12 text-center">
               <div className="w-12 h-12 rounded-xl bg-[#EEF4FB] border border-[#D4E1F0] text-[#0A3C75] flex items-center justify-center mx-auto mb-3">
                 <Inbox className="w-6 h-6" />
@@ -456,7 +565,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
-                    {paginatedConvs.map((c) => {
+                    {conversations.map((c) => {
                       const hasUnanswered = (c.unanswered_count || 0) > 0;
                       return (
                         <tr
@@ -547,7 +656,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                 <div className="px-5 py-3 border-t border-slate-100 bg-[#F8FAFD] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <span className="text-slate-500">
                     Halaman <strong className="text-slate-800">{safeConvPage}</strong> dari{' '}
-                    <strong className="text-slate-800">{convTotalPages}</strong> ({filteredConvs.length} sesi)
+                    <strong className="text-slate-800">{convTotalPages}</strong> ({convTotal} sesi)
                   </span>
                   <div className="inline-flex items-center gap-1.5">
                     <button
@@ -638,6 +747,27 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                 <RotateCcw className="w-3.5 h-3.5" />
                 Atur Ulang
               </button>
+
+              {missingList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const scopeName = selectedAgentId
+                      ? agents.find((a) => a.id === selectedAgentId)?.name || 'chatbot terpilih'
+                      : 'semua chatbot yang tampil';
+                    setDeleteTarget({
+                      type: 'bulk_missing',
+                      id: selectedAgentId || 'all',
+                      label: `seluruh daftar evaluasi pada ${scopeName}`,
+                    });
+                  }}
+                  title="Bersihkan seluruh daftar evaluasi pada cakupan chatbot aktif"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-600 hover:border-red-600 text-red-700 hover:text-white text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Bersihkan
+                </button>
+              )}
             </div>
           </div>
 
@@ -683,6 +813,14 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                             <span className="font-semibold text-[#0A3C75]">
                               {mq.agent_name}
                             </span>
+                            {(mq.ask_count || 1) > 1 && (
+                              <>
+                                <span className="text-slate-300">•</span>
+                                <span className="px-2 py-0.5 rounded-full bg-[#EEF4FB] border border-[#CBD8EA] text-[#0A3C75] text-[10.5px] font-bold tabular-nums">
+                                  Ditanyakan {mq.ask_count}x
+                                </span>
+                              </>
+                            )}
                             <span className="text-slate-300">•</span>
                             <span className="inline-flex items-center gap-1">
                               <Globe className="w-3 h-3" />
@@ -984,9 +1122,9 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
             <div className="px-5 py-4 bg-[#F6F9FC] border-b border-slate-200 flex items-center justify-between gap-3">
               <h3 className="text-sm font-extrabold text-slate-900">
-                {deleteTarget.type === 'conversation'
-                  ? 'Hapus Riwayat Percakapan'
-                  : 'Hapus Pertanyaan'}
+                {deleteTarget.type === 'missing' || deleteTarget.type === 'bulk_missing'
+                  ? 'Hapus Pertanyaan'
+                  : 'Hapus Riwayat Percakapan'}
               </h3>
               <button
                 type="button"

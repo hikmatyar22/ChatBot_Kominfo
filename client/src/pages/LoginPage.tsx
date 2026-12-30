@@ -90,7 +90,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
                   <div>KABUPATEN SLEMAN</div>
                 </div>
               </div>
-              <div className="h-[3px] w-full bg-gradient-to-r from-[#D4A64A] via-[#E6C574] to-[#D4A64A]/60" />
             </div>
 
             {/* Form Body */}

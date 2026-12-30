@@ -195,6 +195,7 @@ export interface MissingQuestion {
   question: string;
   visitor_origin: string;
   status: 'open' | 'resolved';
+  ask_count?: number;
   resolved_source_id?: string | null;
   created_at: string;
 }

@@ -259,19 +259,30 @@ async function handleChatExecution({ agent, message, sessionId, visitorOrigin, s
       conversationId
     );
 
-    if (!result.answered) {
-      const existsOpen = db
-        .prepare(
-          `SELECT id FROM missing_questions
-           WHERE agent_id = ? AND lower(question) = lower(?) AND status = 'open'`
-        )
-        .get(activeAgent.id, cleanMessage);
+    if (!result.answered && !matchedConnector) {
+      const words = cleanMessage.trim().split(/\s+/).filter(Boolean);
+      const isMeaningfulQuestion = cleanMessage.length >= 8 && words.length >= 2;
+      if (isMeaningfulQuestion) {
+        const existsOpen = db
+          .prepare(
+            `SELECT id FROM missing_questions
+             WHERE agent_id = ? AND lower(question) = lower(?) AND status = 'open'`
+          )
+          .get(activeAgent.id, cleanMessage);
 
-      if (!existsOpen) {
-        db.prepare(
-          `INSERT INTO missing_questions (id, agent_id, question, visitor_origin, status)
-           VALUES (?, ?, ?, ?, 'open')`
-        ).run(crypto.randomUUID(), activeAgent.id, cleanMessage, visitorOrigin || 'Widget Embed');
+        if (existsOpen) {
+          db.prepare(
+            `UPDATE missing_questions
+             SET ask_count = COALESCE(ask_count, 1) + 1,
+                 created_at = datetime('now')
+             WHERE id = ?`
+          ).run(existsOpen.id);
+        } else {
+          db.prepare(
+            `INSERT INTO missing_questions (id, agent_id, question, visitor_origin, status, ask_count)
+             VALUES (?, ?, ?, ?, 'open', 1)`
+          ).run(crypto.randomUUID(), activeAgent.id, cleanMessage, visitorOrigin || 'Widget Embed');
+        }
       }
     }
   }
