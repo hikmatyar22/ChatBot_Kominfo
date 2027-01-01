@@ -4,13 +4,13 @@ import {
   Calendar,
   GitBranch,
   Plug,
-  ShieldCheck,
   Layers,
   Globe,
   FileText,
   HelpCircle,
   ScrollText,
-  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { apiRequest } from '../api';
 import type { DashboardOverview } from '../types';
@@ -40,18 +40,38 @@ function providerShortLabel(provider?: string): string {
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   isSuperAdmin = true,
+  onNavigate,
 }) => {
   const [data, setData] = useState<DashboardOverview | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedAgentId, setSelectedAgentId] = useState('');
+  const [agentPage, setAgentPage] = useState(1);
+  const AGENT_PAGE_SIZE = 10;
 
   useEffect(() => {
-    apiRequest<DashboardOverview>('/api/dashboard/overview')
-      .then(setData)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+    setAgentPage(1);
+  }, [selectedAgentId]);
 
-  if (loading) {
+  useEffect(() => {
+    let active = true;
+    const query =
+      isSuperAdmin && selectedAgentId
+        ? `?agentId=${encodeURIComponent(selectedAgentId)}`
+        : '';
+    apiRequest<DashboardOverview>(`/api/dashboard/overview${query}`)
+      .then((res) => {
+        if (active) setData(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isSuperAdmin, selectedAgentId]);
+
+  if (loading && !data) {
     return (
       <div className="p-8 text-sm text-slate-500">
         Memuat Beranda SIDA Sleman...
@@ -61,48 +81,48 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const m = data?.metrics;
   const agents = data?.agents || [];
+  const agentOptions = data?.agentOptions || [];
   const sb = data?.sourceBreakdown || { url: 0, file: 0, faq: 0, text: 0 };
-  const gov = data?.governance;
 
   const totalAgents = m?.totalAgents ?? 0;
   const activeAgents = m?.activeAgents ?? 0;
   const totalConnectors = m?.totalConnectors ?? 0;
-  const totalAssistantMsgs = m?.totalAssistantMsgs ?? 0;
-  const hasAnswerMetrics = totalAssistantMsgs > 0;
-
-  const readyAgents =
-    gov?.readyAgents ??
-    agents.filter((a) => a.status === 'active' && (a.source_count || 0) > 0).length;
-  const readyPercent =
-    totalAgents > 0 ? Math.round((readyAgents / totalAgents) * 100) : 0;
+  const openMissingQuestions = m?.openMissingQuestions ?? 0;
   const ownAgent = agents[0];
+
+  const agentTotalPages = Math.max(1, Math.ceil(agents.length / AGENT_PAGE_SIZE));
+  const safeAgentPage = Math.min(agentPage, agentTotalPages);
+  const paginatedAgents = agents.slice(
+    (safeAgentPage - 1) * AGENT_PAGE_SIZE,
+    safeAgentPage * AGENT_PAGE_SIZE
+  );
 
   const sourceTiles = [
     {
       key: 'url',
-      label: 'Tautan Website',
-      hint: 'Halaman portal OPD',
+      label: 'Link Website',
+      hint: 'Halaman situs',
       count: sb.url,
       icon: <Globe className="w-4 h-4 text-[#0A3C75] shrink-0" />,
     },
     {
       key: 'file',
-      label: 'Dokumen Resmi',
-      hint: 'PDF, DOCX & TXT',
+      label: 'Dokumen',
+      hint: 'File PDF, Word & teks',
       count: sb.file,
       icon: <FileText className="w-4 h-4 text-[#0A3C75] shrink-0" />,
     },
     {
       key: 'faq',
       label: 'Tanya Jawab',
-      hint: 'Pasangan tanya-jawab',
+      hint: 'Daftar FAQ',
       count: sb.faq,
       icon: <HelpCircle className="w-4 h-4 text-[#0A3C75] shrink-0" />,
     },
     {
       key: 'text',
-      label: 'Teks & SOP',
-      hint: 'Panduan & regulasi',
+      label: 'Catatan & Panduan',
+      hint: 'Teks manual',
       count: sb.text,
       icon: <ScrollText className="w-4 h-4 text-[#0A3C75] shrink-0" />,
     },
@@ -126,19 +146,36 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   : ownAgent?.opd_name || 'Pemerintah Kabupaten Sleman'}
               </div>
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white mt-0.5">
-                {isSuperAdmin ? 'Beranda SIDA Sleman' : 'Beranda Layanan OPD'}
+                {isSuperAdmin ? 'Beranda SIDA Sleman' : 'Beranda Chatbot Layanan'}
               </h1>
               <p className="text-xs sm:text-[13px] text-sky-100/85 mt-0.5">
                 {isSuperAdmin
-                  ? 'Ringkasan data menyeluruh layanan asisten virtual seluruh perangkat daerah Kabupaten Sleman.'
-                  : 'Ringkasan data layanan asisten virtual dan basis pengetahuan khusus instansi Anda.'}
+                  ? 'Pantau chatbot, materi informasi, dan performa jawaban di sini.'
+                  : 'Pantau chatbot, materi informasi, dan hasil jawaban layanan Anda.'}
               </p>
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-100 self-start md:self-auto shrink-0">
-            <Calendar className="w-4 h-4 text-sky-200" />
-            <span>{formatTodayIndo()}</span>
+          <div className="flex flex-wrap items-center gap-3 self-start md:self-auto shrink-0">
+            {isSuperAdmin && agentOptions.length > 1 && (
+              <select
+                value={selectedAgentId}
+                onChange={(e) => setSelectedAgentId(e.target.value)}
+                aria-label="Filter data per chatbot"
+                className="px-3.5 py-2 text-xs font-bold bg-white rounded-lg border border-white/20 text-[#0A3C75] outline-none shadow-2xs cursor-pointer"
+              >
+                <option value="">Semua Chatbot</option>
+                {agentOptions.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-100">
+              <Calendar className="w-4 h-4 text-sky-200" />
+              <span>{formatTodayIndo()}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -151,18 +188,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <Bot className="w-6 h-6 text-[#0A3C75] shrink-0" />
             <div className="min-w-0">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                {isSuperAdmin ? 'Layanan Chatbot OPD' : 'Status Chatbot Instansi'}
+                {isSuperAdmin ? 'Chatbot Aktif' : 'Status Chatbot'}
               </div>
               <div className="mt-0.5 flex items-baseline gap-2">
                 {isSuperAdmin ? (
-                  <>
-                    <span className="text-2xl font-extrabold text-slate-900 tabular-nums">
-                      {activeAgents}
-                    </span>
-                    <span className="text-xs font-semibold text-slate-500">
-                      Layanan Aktif
-                    </span>
-                  </>
+                  <span className="text-2xl font-extrabold text-slate-900 tabular-nums">
+                    {activeAgents}
+                  </span>
                 ) : (
                   <span className="text-2xl font-extrabold text-slate-900">
                     {ownAgent
@@ -178,31 +210,37 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <span className="text-[11px] font-bold text-[#0A3C75] shrink-0 tabular-nums">
             {isSuperAdmin
               ? `${totalAgents} Terdaftar`
-              : ownAgent?.name || 'Khusus OPD'}
+              : ownAgent?.name || 'Khusus Layanan'}
           </span>
         </div>
 
-        {/* KPI 2: Tingkat Terjawab */}
+        {/* KPI 2: Perlu Jawaban */}
         <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <ShieldCheck className="w-6 h-6 text-[#0A3C75] shrink-0" />
+            <HelpCircle className="w-6 h-6 text-[#0A3C75] shrink-0" />
             <div className="min-w-0">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Tingkat Terjawab
+                Perlu Jawaban
               </div>
               <div className="mt-0.5 flex items-baseline gap-2">
                 <span className="text-2xl font-extrabold text-slate-900 tabular-nums">
-                  {hasAnswerMetrics ? `${m?.answerRate ?? 0}%` : '—'}
+                  {openMissingQuestions}
                 </span>
-                <span className="text-xs font-semibold text-slate-400">
-                  {hasAnswerMetrics ? 'Akurasi Respons' : 'Belum ada data'}
+                <span className="text-xs font-semibold text-slate-500">
+                  {openMissingQuestions > 0 ? 'Pertanyaan belum terjawab' : 'Semua terjawab'}
                 </span>
               </div>
             </div>
           </div>
-          <span className="text-[11px] font-bold text-[#0A3C75] shrink-0 tabular-nums">
-            {totalAssistantMsgs} Respons
-          </span>
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('evaluation')}
+              className="text-[11px] font-bold text-[#0A3C75] hover:underline shrink-0 cursor-pointer"
+            >
+              {openMissingQuestions > 0 ? 'Lihat Daftar' : 'Evaluasi'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -216,14 +254,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <Bot className="w-5 h-5 text-[#0A3C75] shrink-0" />
               <div className="min-w-0">
                 <h2 className="text-sm font-bold text-slate-900 truncate">
-                  Rekapitulasi Layanan Chatbot OPD
+                  Daftar Chatbot
                 </h2>
                 <p className="text-[11.5px] text-slate-500 truncate">
-                  Ringkasan status layanan, jenis kecerdasan AI, kelengkapan materi, dan respons tiap instansi
+                  Status aktif, peran, model AI, sumber data, dan total jawaban tiap chatbot
                 </p>
               </div>
             </div>
-            <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[#0A3C75] shrink-0 tabular-nums">
+            <span className="text-[11px] font-bold text-[#0A3C75] shrink-0 tabular-nums">
               {activeAgents} / {totalAgents} Aktif
             </span>
           </div>
@@ -232,25 +270,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <div className="flex-1 px-6 py-14 flex flex-col items-center justify-center text-center">
               <Bot className="w-8 h-8 text-[#0A3C75]/50 mb-3" />
               <h3 className="text-sm font-bold text-slate-900">
-                Belum Ada Data Layanan Chatbot
+                Belum Ada Chatbot
               </h3>
               <p className="text-xs text-slate-500 mt-1 max-w-md leading-relaxed">
-                Data rekapitulasi layanan perangkat daerah akan tampil otomatis setelah layanan chatbot terdaftar pada sistem.
+                Daftar chatbot akan muncul otomatis setelah Anda membuat chatbot pertama.
               </p>
             </div>
           ) : (
+            <>
             <div className="overflow-x-auto flex-1">
               <table className="w-full text-left border-collapse min-w-[520px]">
                 <thead>
                   <tr className="border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-[#F8FAFD]">
-                    <th className="py-3 px-5">Layanan &amp; Instansi</th>
-                    <th className="py-3 px-3">Jenis &amp; AI</th>
-                    <th className="py-3 px-3">Materi &amp; API</th>
-                    <th className="py-3 px-5 text-right">Status &amp; Respons</th>
+                    <th className="py-3 px-5">Chatbot</th>
+                    <th className="py-3 px-3">Peran &amp; Model</th>
+                    <th className="py-3 px-3">Sumber Data</th>
+                    <th className="py-3 px-5 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {agents.map((agent) => (
+                  {paginatedAgents.map((agent) => (
                     <tr key={agent.id} className="hover:bg-[#F8FBFF]/60 transition-colors">
                       <td className="py-3.5 px-5">
                         <div className="min-w-0">
@@ -270,11 +309,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           </span>
                         ) : (
                           <span className="inline-flex items-center text-[11px] font-semibold text-slate-600">
-                            Khusus OPD
+                            Khusus Layanan
                           </span>
                         )}
                         <div className="text-[10.5px] text-slate-500 mt-1">
-                          AI:{' '}
+                          Model:{' '}
                           <strong className="text-slate-700">
                             {providerShortLabel(agent.llm_provider)}
                           </strong>
@@ -286,7 +325,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         </div>
                         <div className="text-[10.5px] text-[#0A3C75] inline-flex items-center gap-1 mt-0.5 font-medium">
                           <Plug className="w-3 h-3" />
-                          {agent.connector_count || 0} API Aktif
+                          {agent.connector_count || 0} Data Live
                         </div>
                       </td>
                       <td className="py-3.5 px-5 text-right whitespace-nowrap">
@@ -307,7 +346,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           {agent.status === 'active' ? 'Aktif' : 'Nonaktif'}
                         </span>
                         <div className="text-[10.5px] text-slate-500 mt-1 tabular-nums">
-                          {agent.response_count || 0} respons tercatat
+                          {agent.response_count || 0} terjawab
                         </div>
                       </td>
                     </tr>
@@ -315,6 +354,36 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </tbody>
               </table>
             </div>
+
+            {agentTotalPages > 1 && (
+              <div className="px-5 py-3 border-t border-slate-100 bg-[#F8FAFD] flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500">
+                  Halaman <strong className="text-slate-800">{safeAgentPage}</strong> dari{' '}
+                  <strong className="text-slate-800">{agentTotalPages}</strong> ({agents.length} chatbot)
+                </span>
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeAgentPage <= 1}
+                    onClick={() => setAgentPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    Sebelumnya
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeAgentPage >= agentTotalPages}
+                    onClick={() => setAgentPage((p) => Math.min(agentTotalPages, p + 1))}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                  >
+                    Berikutnya
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+            </>
           )}
         </div>
         )}
@@ -330,10 +399,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <Layers className="w-5 h-5 text-[#0A3C75] shrink-0" />
               <div className="min-w-0">
                 <h2 className="text-sm font-bold text-slate-900 truncate">
-                  Sebaran Basis Pengetahuan
+                  Ringkasan Materi
                 </h2>
                 <p className="text-[11.5px] text-slate-500 truncate">
-                  Klasifikasi materi resmi &amp; kesiapan tayang layanan
+                  Sumber informasi yang tersimpan di chatbot
                 </p>
               </div>
             </div>
@@ -368,35 +437,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           </div>
 
-          {/* Kesiapan Tayang & Integrasi API */}
-          <div className="px-5 py-4 border-t border-slate-200/80 bg-[#F8FAFD] space-y-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-700 inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#0A3C75]" />
-                  Kesiapan Tayang Layanan
-                </span>
-                <span className="font-extrabold text-[#0A3C75] tabular-nums">
-                  {readyAgents} / {totalAgents} ({readyPercent}%)
-                </span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-slate-200/90 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#0A3C75] to-[#1A62B5] transition-all"
-                  style={{ width: `${readyPercent}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between text-[11.5px] pt-1 border-t border-slate-200/70">
-              <span className="text-slate-500 inline-flex items-center gap-1.5">
-                <Plug className="w-3.5 h-3.5 text-[#0A3C75]" />
-                Integrasi API OPD Aktif
-              </span>
-              <span className="font-bold text-slate-800 tabular-nums">
-                {totalConnectors} Koneksi
-              </span>
-            </div>
+          {/* Koneksi API Aktif */}
+          <div className="px-5 py-3.5 border-t border-slate-200/80 bg-[#F8FAFD] flex items-center justify-between text-[11.5px]">
+            <span className="text-slate-500 inline-flex items-center gap-1.5">
+              <Plug className="w-3.5 h-3.5 text-[#0A3C75]" />
+              Koneksi API Aktif
+            </span>
+            <span className="font-bold text-slate-800 tabular-nums">
+              {totalConnectors} Koneksi
+            </span>
           </div>
         </div>
       </div>

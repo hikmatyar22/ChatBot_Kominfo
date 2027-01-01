@@ -15,7 +15,6 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
-  Save,
 } from 'lucide-react';
 import { apiRequest } from '../../api';
 import type { Agent, PlaygroundResponse, Citation } from '../../types';
@@ -237,29 +236,9 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
           'Cek status tiket LP-2026-001',
           'Syarat mengurus KTP elektronik',
         ]
-      : ['Informasi layanan utama OPD ini', 'Jam operasional & kontak resmi'];
+      : ['Informasi layanan utama unit ini', 'Jam operasional & kontak resmi'];
 
   const primaryColor = agent.widget_config?.primaryColor || '#0D62BA';
-
-  const providerLabel = (() => {
-    if (agent.llm_provider === 'gemini') {
-      return `Gemini (${agent.llm_model || 'otomatis'})`;
-    }
-    if (agent.llm_provider === 'groq') {
-      return `Groq (${agent.llm_model || 'otomatis'})`;
-    }
-    if (agent.llm_provider === 'ollama') {
-      return `Ollama (${agent.llm_model || 'lokal'})`;
-    }
-    return 'AI Belum Diatur';
-  })();
-
-  const modeLabel =
-    agent.llm_provider === 'local_rag'
-      ? 'Mode Dasar'
-      : agent.allow_general_ai
-      ? 'Mode Fleksibel'
-      : 'Mode Ketat';
 
   const inspectedMsg =
     messages.find((m) => m.id === selectedMsgId && m.meta) ||
@@ -278,7 +257,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
         <div className="px-4 py-3 rounded-2xl bg-[#F6F9FC] border border-[#CBD8EA] flex items-center gap-2.5 text-xs text-[#0A3C75]">
           <AlertTriangle className="w-4 h-4 text-[#0A3C75] shrink-0" />
           <span>
-            <strong>Status chatbot sedang Nonaktif</strong> — widget saat ini disembunyikan dari website OPD, namun Anda tetap dapat menguji percakapan di sini.
+            <strong>Status chatbot sedang Nonaktif</strong> — widget saat ini disembunyikan dari website layanan, namun Anda tetap dapat menguji percakapan di sini.
           </span>
         </div>
       )}
@@ -288,19 +267,14 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
         <div className="xl:col-span-7 bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden flex flex-col h-[620px]">
           {/* Clean Header */}
           <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="w-9 h-9 rounded-lg text-white flex items-center justify-center font-bold text-xs shrink-0"
-                style={{ backgroundColor: primaryColor }}
-              >
-                {agent.widget_config?.avatarText || 'SD'}
-              </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <MessageSquare className="w-5 h-5 text-[#0A3C75] shrink-0" />
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900 truncate">
                   Uji Coba Interaktif
                 </h3>
                 <p className="text-[11.5px] text-slate-500 truncate mt-0.5">
-                  Simulasi tanya jawab sebelum chatbot dipasang ke website OPD
+                  Simulasi tanya jawab sebelum chatbot dipasang ke website
                 </p>
               </div>
             </div>
@@ -318,23 +292,6 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
               <RotateCcw className="w-3.5 h-3.5" />
               Atur Ulang
             </button>
-          </div>
-
-          {/* Active Engine & Mode Strip (no clipping!) */}
-          <div className="px-5 py-2 bg-[#F6F9FC] border-b border-slate-200/80 flex items-center flex-wrap gap-2 text-[11px] shrink-0">
-            <span className="inline-flex items-center gap-1.5 font-semibold px-2.5 py-0.5 rounded-full bg-white border border-[#CBD8EA] text-[#0A3C75]">
-              <Cpu className="w-3 h-3 shrink-0" />
-              {providerLabel}
-            </span>
-            <span className="inline-flex items-center gap-1 font-semibold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
-              {modeLabel}
-            </span>
-            {agent.agent_role === 'super' && agent.enable_router && (
-              <span className="inline-flex items-center gap-1 font-semibold px-2.5 py-0.5 rounded-full bg-[#EEF4FB] border border-[#CBD8EA] text-[#0A3C75]">
-                <GitBranch className="w-3 h-3 shrink-0" />
-                Lintas OPD Aktif
-              </span>
-            )}
           </div>
 
           {/* Messages Area */}
@@ -526,16 +483,14 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
 
         {/* Right: Answer & Source Inspector (5 cols) */}
         <div className="xl:col-span-5 bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden h-[620px] flex flex-col">
-          <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/80 flex items-center gap-3 shrink-0">
-            <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-              <FileSearch className="w-4 h-4" />
-            </div>
+          <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/80 flex items-center gap-2.5 shrink-0">
+            <FileSearch className="w-5 h-5 text-[#0A3C75] shrink-0" />
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900 truncate">
                 Pemeriksa Jawaban &amp; Sumber
               </h3>
               <p className="text-[11.5px] text-slate-500 truncate mt-0.5">
-                Lacak sumber dokumen, integrasi API, dan pengalihan lintas OPD
+                Lacak sumber dokumen, integrasi API, dan pengalihan lintas layanan
               </p>
             </div>
           </div>
@@ -543,9 +498,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
           <div className="p-5 overflow-y-auto flex-1">
             {!activeMeta ? (
               <div className="h-full flex flex-col items-center justify-center text-center px-4">
-                <div className="w-12 h-12 rounded-2xl bg-[#EEF4FB] border border-slate-200/90 text-[#0A3C75] flex items-center justify-center mb-3.5">
-                  <MessageSquare className="w-5 h-5" />
-                </div>
+                <MessageSquare className="w-8 h-8 text-[#0A3C75]/50 mb-3" />
                 <h4 className="text-sm font-bold text-slate-800">
                   Belum Ada Pengujian
                 </h4>
@@ -564,7 +517,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                   </div>
                   <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#F6F9FC] border border-slate-200/90 text-xs text-slate-600">
                     <GitBranch className="w-3.5 h-3.5 text-[#0A3C75] shrink-0" />
-                    <span>Jejak pengalihan lintas OPD &amp; integrasi API</span>
+                    <span>Jejak pengalihan lintas layanan &amp; integrasi API</span>
                   </div>
                 </div>
               </div>
@@ -619,7 +572,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                           Dijawab oleh AI (Sapaan / Mode Fleksibel)
                         </div>
                         <p className="text-slate-600 mt-0.5 leading-relaxed">
-                          Jawaban tidak memerlukan dokumen khusus atau dibantu pengetahuan umum AI karena tidak ditemukan di dokumen OPD.
+                          Jawaban tidak memerlukan dokumen khusus atau dibantu pengetahuan umum AI karena tidak ditemukan di dokumen layanan.
                         </p>
                       </div>
                     </div>
@@ -628,7 +581,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                       <CheckCircle2 className="w-4 h-4 text-[#0A3C75] shrink-0 mt-0.5" />
                       <div>
                         <div className="font-bold text-[#0A3C75]">
-                          Terjawab dari Sumber Resmi OPD
+                          Terjawab dari Sumber Resmi Layanan
                         </div>
                         <p className="text-slate-600 mt-0.5 leading-relaxed">
                           Konteks diambil khusus dari basis pengetahuan{' '}
@@ -643,7 +596,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                       <AlertTriangle className="w-4 h-4 text-[#0A3C75] shrink-0 mt-0.5" />
                       <div>
                         <div className="font-bold text-[#0A3C75]">
-                          Belum Ditemukan di Dokumen OPD
+                          Belum Ditemukan di Dokumen Layanan
                         </div>
                         <p className="text-slate-600 mt-0.5 leading-relaxed">
                           Chatbot memberi pesan bantuan petugas dan otomatis mencatat pertanyaan ini ke menu{' '}
@@ -684,7 +637,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                                   setFaqAnswerDraft(e.target.value);
                                   if (faqError) setFaqError('');
                                 }}
-                                placeholder="Tulis jawaban resmi OPD untuk pertanyaan ini..."
+                                placeholder="Tulis jawaban resmi layanan untuk pertanyaan ini..."
                                 className={`w-full px-3 py-2 text-xs bg-white rounded-xl border outline-none text-slate-800 ${
                                   faqError
                                     ? 'border-red-400 bg-red-50/30 focus:border-red-500'
@@ -711,9 +664,8 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                               <button
                                 type="submit"
                                 disabled={savingFaq}
-                                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg sleman-btn-primary text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                                className="px-3.5 py-1.5 rounded-xl sleman-btn-primary text-[11px] font-bold cursor-pointer disabled:opacity-50"
                               >
-                                <Save className="w-3 h-3" />
                                 {savingFaq ? 'Menyimpan...' : 'Simpan ke Tanya Jawab'}
                               </button>
                             </div>
@@ -729,7 +681,7 @@ export const PlaygroundTab: React.FC<PlaygroundTabProps> = ({
                   <div className="p-3.5 rounded-xl bg-[#EEF4FB] border border-[#CBD8EA] space-y-1 text-xs text-slate-800">
                     <div className="flex items-center gap-1.5 font-bold text-[#0A3C75]">
                       <GitBranch className="w-3.5 h-3.5" />
-                      Dialihkan Lintas OPD
+                      Dialihkan Lintas Layanan
                     </div>
                     <div className="text-[11.5px]">
                       <strong>{activeMeta.routing.fromAgent?.name}</strong> →{' '}

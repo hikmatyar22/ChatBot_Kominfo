@@ -9,7 +9,6 @@ import {
   Clock,
   Globe,
   Bot,
-  Save,
   Inbox,
   Eye,
   RotateCcw,
@@ -360,13 +359,13 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
       <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-[#072B56] via-[#0A3C75] to-[#124C8E] text-white shadow-[0_4px_18px_rgba(10,60,117,0.16)] border border-[#0A3C75]">
         <div className="px-5 py-4 sm:px-6 sm:py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-white/12 border border-white/20 text-white flex items-center justify-center shrink-0">
+            <span className="text-sky-200 shrink-0">
               {isLogs ? (
-                <MessageSquare className="w-5 h-5" />
+                <MessageSquare className="w-7 h-7" />
               ) : (
-                <AlertCircle className="w-5 h-5" />
+                <AlertCircle className="w-7 h-7" />
               )}
-            </div>
+            </span>
             <div className="min-w-0">
               <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-sky-200/90">
                 Pemantauan Layanan Informasi Publik
@@ -388,7 +387,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
               onChange={(e) => setSelectedAgentId(e.target.value)}
               className="px-3.5 py-2 text-xs font-bold bg-white rounded-lg border border-white/20 text-[#0A3C75] outline-none shadow-2xs self-start md:self-auto shrink-0"
             >
-              <option value="">Semua Chatbot OPD</option>
+              <option value="">Semua Chatbot</option>
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -403,21 +402,14 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
       {isLogs ? (
         <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
           <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                <MessageSquare className="w-4 h-4" />
-              </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <MessageSquare className="w-5 h-5 text-[#0A3C75] shrink-0" />
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900 truncate">
-                    Daftar Sesi Percakapan Warga
-                  </h2>
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[#0A3C75] shrink-0 tabular-nums">
-                    {convTotal}
-                  </span>
-                </div>
+                <h2 className="text-sm font-bold text-slate-900 truncate">
+                  Daftar Sesi Percakapan Warga
+                </h2>
                 <p className="text-[11.5px] text-slate-500 truncate">
-                  Klik ikon mata untuk membaca detail tanya-jawab dan sumber dokumennya
+                  Klik ikon lihat untuk membaca detail tanya-jawab dan sumber dokumennya
                 </p>
               </div>
             </div>
@@ -542,14 +534,12 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
             </div>
           ) : conversations.length === 0 ? (
             <div className="p-12 text-center">
-              <div className="w-12 h-12 rounded-xl bg-[#EEF4FB] border border-[#D4E1F0] text-[#0A3C75] flex items-center justify-center mx-auto mb-3">
-                <Inbox className="w-6 h-6" />
-              </div>
+              <Inbox className="w-8 h-8 text-[#0A3C75]/50 mx-auto mb-3" />
               <p className="text-sm font-bold text-slate-800">
                 Belum Ada Riwayat Percakapan
               </p>
               <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                Percakapan warga dari widget website OPD maupun uji coba akan tampil otomatis di sini.
+                Percakapan warga dari widget website layanan maupun uji coba akan tampil otomatis di sini.
               </p>
             </div>
           ) : (
@@ -561,7 +551,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                       <th className="py-3 pl-5 pr-3">Pertanyaan &amp; Layanan</th>
                       <th className="py-3 px-3">Status</th>
                       <th className="py-3 px-3">Waktu</th>
-                      <th className="py-3 pl-3 pr-5 text-right">Tindakan</th>
+                      <th className="py-3 pl-3 pr-5 text-right">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -624,7 +614,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                                 onClick={() => openTranscript(c)}
                                 title="Lihat isi percakapan"
                                 aria-label="Lihat isi percakapan"
-                                className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-[#0A3C75] hover:bg-[#082F5E] text-white shadow-xs transition-colors cursor-pointer"
+                                className="p-1.5 inline-flex items-center justify-center rounded-lg text-[#0A3C75] hover:bg-[#EEF4FB] transition-colors cursor-pointer"
                               >
                                 <Eye className="w-4 h-4" strokeWidth={2.2} />
                               </button>
@@ -639,7 +629,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                                 }
                                 title="Hapus sesi percakapan"
                                 aria-label="Hapus sesi percakapan"
-                                className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white shadow-xs transition-colors cursor-pointer"
+                                className="p-1.5 inline-flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                               </button>
@@ -689,19 +679,12 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
         /* VIEW 2: EVALUASI & TANYA JAWAB (1 Kartu Tabel Bersih + Modal Jawab) */
         <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
           <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                <AlertCircle className="w-4 h-4" />
-              </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertCircle className="w-5 h-5 text-[#0A3C75] shrink-0" />
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900 truncate">
-                    Daftar Pertanyaan Belum Terjawab
-                  </h2>
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[#0A3C75] shrink-0 tabular-nums">
-                    {openCount} perlu dijawab
-                  </span>
-                </div>
+                <h2 className="text-sm font-bold text-slate-900 truncate">
+                  Daftar Pertanyaan Belum Terjawab
+                </h2>
                 <p className="text-[11.5px] text-slate-500 truncate">
                   Klik tombol Jawab agar chatbot langsung mempelajari jawaban resminya
                 </p>
@@ -777,9 +760,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
             </div>
           ) : filteredMissing.length === 0 ? (
             <div className="p-12 text-center">
-              <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center mx-auto mb-3">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
+              <CheckCircle2 className="w-8 h-8 text-emerald-600/75 mx-auto mb-3" />
               <p className="text-sm font-bold text-slate-800">
                 Tidak Ada Pertanyaan yang Menunggu Jawaban
               </p>
@@ -796,7 +777,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                       <th className="py-3 pl-5 pr-3">Pertanyaan Warga</th>
                       <th className="py-3 px-3">Status</th>
                       <th className="py-3 px-3">Waktu</th>
-                      <th className="py-3 pl-3 pr-5 text-right">Tindakan</th>
+                      <th className="py-3 pl-3 pr-5 text-right">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -873,7 +854,7 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
                               }
                               title="Hapus pertanyaan"
                               aria-label="Hapus pertanyaan"
-                              className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white shadow-xs transition-colors cursor-pointer"
+                              className="p-1.5 inline-flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                             </button>
@@ -925,10 +906,8 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
             <div className="sleman-card-header px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                  <Bot className="w-4 h-4" />
-                </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Bot className="w-5 h-5 text-[#0A3C75] shrink-0" />
                 <div className="min-w-0">
                   <h3 className="text-sm font-extrabold text-slate-900 truncate">
                     {viewingConv.agent_name}
@@ -1106,9 +1085,8 @@ export const ConversationsPage: React.FC<ConversationsPageProps> = ({
               <button
                 type="submit"
                 disabled={submittingResolve}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg sleman-btn-primary text-xs font-bold disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-50 cursor-pointer"
               >
-                <Save className="w-3.5 h-3.5" />
                 {submittingResolve ? 'Menyimpan...' : 'Simpan Jawaban'}
               </button>
             </div>

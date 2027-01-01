@@ -9,17 +9,17 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
-  ShieldCheck,
   BookOpen,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Plus,
   Play,
   Power,
   Terminal,
   X,
   Pencil,
-  Save,
   Search,
   Eye,
   EyeOff,
@@ -49,13 +49,13 @@ const SOURCE_MODES: Array<{
 }> = [
   {
     id: 'url',
-    label: 'Tautan Website',
+    label: 'Link Website',
     hint: 'Baca isi halaman web',
     icon: <Globe className="w-4 h-4" />,
   },
   {
     id: 'file',
-    label: 'Unggah Dokumen',
+    label: 'Dokumen',
     hint: 'PDF, DOCX, TXT, CSV',
     icon: <FileUp className="w-4 h-4" />,
   },
@@ -67,14 +67,14 @@ const SOURCE_MODES: Array<{
   },
   {
     id: 'text',
-    label: 'Teks & SOP',
+    label: 'Catatan & Panduan',
     hint: 'Ketik informasi manual',
     icon: <FileText className="w-4 h-4" />,
   },
   {
     id: 'api',
     label: 'Integrasi API',
-    hint: 'Data langsung OPD',
+    hint: 'Data langsung layanan',
     icon: <Plug className="w-4 h-4" />,
   },
 ];
@@ -90,6 +90,8 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
   const [mode, setMode] = useState<SourceMode>('url');
   const [filter, setFilter] = useState<FilterMode>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
   const [resyncingAllUrls, setResyncingAllUrls] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
@@ -180,6 +182,10 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
     loadAll();
   }, [agent.id]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [filter, searchQuery, agent.id]);
+
   function ensureNewlyAddedVisible(addedType: SourceMode) {
     if (filter !== 'all' && filter !== addedType) {
       setFilter('all');
@@ -187,6 +193,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
     if (searchQuery.trim()) {
       setSearchQuery('');
     }
+    setPage(1);
   }
 
   function formatFileSize(bytes: number) {
@@ -218,7 +225,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
     setFormError('');
     const errs: Record<string, string> = {};
     if (!urlInput.trim()) {
-      errs.urlInput = 'Alamat URL website OPD wajib diisi.';
+      errs.urlInput = 'Alamat URL website layanan wajib diisi.';
     } else if (!isLikelyValidUrl(urlInput)) {
       errs.urlInput = 'Format alamat URL tidak valid (contoh: https://slemankab.go.id atau kominfo.slemankab.go.id).';
     }
@@ -699,8 +706,23 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
   );
 
   const urlSourceCount = sources.filter((s) => s.type === 'url').length;
-  const totalCount = sources.length + connectors.length;
   const visibleCount = visibleSources.length + visibleConnectors.length;
+  const combinedItems = [
+    ...visibleConnectors.map((conn) => ({ kind: 'api' as const, conn })),
+    ...visibleSources.map((src) => ({ kind: 'source' as const, src })),
+  ];
+  const totalPages = Math.max(1, Math.ceil(combinedItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedItems = combinedItems.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+  const pagedConnectors = pagedItems
+    .filter((item): item is { kind: 'api'; conn: ApiConnector } => item.kind === 'api')
+    .map((item) => item.conn);
+  const pagedSources = pagedItems
+    .filter((item): item is { kind: 'source'; src: KnowledgeSource } => item.kind === 'source')
+    .map((item) => item.src);
 
   function renderRichText(text: string) {
     return String(text || '')
@@ -738,30 +760,26 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
   function getSourceVisual(type: string) {
     const map: Record<
       string,
-      { label: string; pill: string; iconBox: string; icon: React.ReactNode }
+      { label: string; pill: string; icon: React.ReactNode }
     > = {
       url: {
-        label: 'Tautan Website',
+        label: 'Link Website',
         pill: 'bg-[#EEF4FB] text-[#0A3C75] border-[#CBD8EA]',
-        iconBox: 'bg-[#EEF4FB] text-[#0A3C75] border-slate-200/90',
         icon: <Globe className="w-4 h-4" />,
       },
       file: {
-        label: 'Dokumen Resmi',
+        label: 'Dokumen',
         pill: 'bg-[#EEF4FB] text-[#0A3C75] border-[#CBD8EA]',
-        iconBox: 'bg-[#EEF4FB] text-[#0A3C75] border-slate-200',
         icon: <FileUp className="w-4 h-4" />,
       },
       faq: {
         label: 'Tanya Jawab',
         pill: 'bg-[#EEF4FB] text-[#0A3C75] border-[#CBD8EA]',
-        iconBox: 'bg-[#EEF4FB] text-[#0A3C75] border-slate-200',
         icon: <HelpCircle className="w-4 h-4" />,
       },
       text: {
-        label: 'Teks & SOP',
+        label: 'Catatan & Panduan',
         pill: 'bg-[#F6F9FC] text-[#0A3C75] border-[#CBD8EA]',
-        iconBox: 'bg-[#F6F9FC] text-[#0A3C75] border-slate-200',
         icon: <FileText className="w-4 h-4" />,
       },
     };
@@ -772,6 +790,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
     const clean = String(raw || '')
       .replace(/^Pertanyaan:\s*/i, '')
       .replace(/Jawaban:\s*/i, '— ')
+      .replace(/[=\-_]{3,}/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     return clean.length > 135 ? `${clean.slice(0, 135)}...` : clean;
@@ -779,31 +798,13 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
 
   return (
     <div className="space-y-5">
-      {agent.agent_role === 'super' && (
-        <div className="px-4 py-3 rounded-xl bg-[#EEF4FB] border border-[#CBD8EA] flex items-start gap-2.5 text-xs text-[#0A3C75]">
-          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>
-            <strong>Portal Utama Terpadu:</strong> Chatbot ini secara otomatis dapat mengambil jawaban dari seluruh basis pengetahuan chatbot OPD aktif. Anda tetap dapat menambahkan dokumen atau tautan umum Pemkab Sleman di bawah ini.
-          </span>
-        </div>
-      )}
-
       {/* 1. Unified Add Knowledge / API Card (Flat 1-Level — Zero Nested Sub-Tabs) */}
       <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
-        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-            <Plus className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Tambah Materi Pengetahuan &amp; Integrasi API
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {agent.agent_role === 'super'
-                ? 'Tambahkan materi resmi tingkat Pemkab Sleman sebagai pelengkap pengetahuan seluruh OPD.'
-                : 'Pilih salah satu jenis sumber di bawah — seluruh data terisolasi khusus untuk instansi ini.'}
-            </p>
-          </div>
+        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center gap-2.5">
+          <Plus className="w-5 h-5 text-[#0A3C75] shrink-0" />
+          <h3 className="text-sm font-bold text-slate-900">
+            Tambah Materi
+          </h3>
         </div>
 
         <div className="p-5 space-y-4">
@@ -827,10 +828,8 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                   }`}
                 >
                   <span
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      active
-                        ? 'bg-[#0A3C75] text-white'
-                        : 'bg-slate-100 text-slate-500'
+                    className={`shrink-0 ${
+                      active ? 'text-[#0A3C75]' : 'text-slate-500'
                     }`}
                   >
                     {opt.icon}
@@ -866,7 +865,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="md:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Alamat URL Website OPD *
+                      URL Website *
                     </label>
                     <input
                       type="text"
@@ -891,7 +890,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Judul Label (Opsional)
+                      Judul (Opsional)
                     </label>
                     <input
                       type="text"
@@ -905,16 +904,16 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Otomatis menelusuri sub-halaman terkait (hingga 25 halaman + peta situs) serta mengunduh &amp; membaca dokumen PDF/DOCX yang tertaut di dalamnya.
+                    Otomatis membaca hingga 25 halaman terkait dan file PDF/DOCX di dalamnya.
                   </p>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2.5 rounded-lg sleman-btn-primary text-xs font-bold disabled:opacity-60 shrink-0 cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 shrink-0 cursor-pointer"
                   >
                     {submitting
-                      ? 'Menjelajahi website & dokumen...'
-                      : 'Ambil & Simpan Website'}
+                      ? 'Menyimpan Website...'
+                      : 'Simpan Website'}
                   </button>
                 </div>
               </form>
@@ -1189,7 +1188,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-slate-600">
-                    Hubungkan endpoint API milik OPD agar chatbot bisa mengambil data langsung (misal cek status tiket atau antrean).
+                    Hubungkan endpoint API milik layanan agar chatbot bisa mengambil data langsung (misal cek status tiket atau antrean).
                   </p>
                   <button
                     type="button"
@@ -1466,7 +1465,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-5 py-2.5 rounded-lg sleman-btn-primary text-xs font-bold disabled:opacity-60 cursor-pointer shrink-0"
+                      className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 cursor-pointer shrink-0"
                     >
                       {submitting ? 'Menyimpan...' : 'Simpan Integrasi API'}
                     </button>
@@ -1482,18 +1481,11 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
       <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
         <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                <BookOpen className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Daftar Materi &amp; Integrasi API ({visibleCount})
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Seluruh tautan website, dokumen resmi, tanya jawab, teks SOP, dan API milik {agent.name}.
-                </p>
-              </div>
+            <div className="flex items-center gap-2.5">
+              <BookOpen className="w-5 h-5 text-[#0A3C75] shrink-0" />
+              <h3 className="text-sm font-bold text-slate-900">
+                Daftar Materi ({visibleCount})
+              </h3>
             </div>
 
             {urlSourceCount > 0 && (
@@ -1520,7 +1512,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari judul, isi dokumen, URL, atau kata kunci API..."
+                placeholder="Cari judul, isi, link, atau kata kunci API..."
                 className="w-full pl-8 pr-8 py-1.5 text-xs bg-white rounded-xl border border-[#CBD8EA] focus:border-[#0A3C75] outline-none"
               />
               {searchQuery && (
@@ -1538,10 +1530,10 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
               {(
                 [
                   { id: 'all', label: 'Semua' },
-                  { id: 'url', label: 'Website' },
+                  { id: 'url', label: 'Link Website' },
                   { id: 'file', label: 'Dokumen' },
                   { id: 'faq', label: 'Tanya Jawab' },
-                  { id: 'text', label: 'Teks' },
+                  { id: 'text', label: 'Catatan' },
                   { id: 'api', label: 'API' },
                 ] as const
               ).map((f) => (
@@ -1576,9 +1568,10 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
             </p>
           </div>
         ) : (
+          <>
           <div className="divide-y divide-slate-100">
             {/* API Live Items */}
-            {visibleConnectors.map((conn) => {
+            {pagedConnectors.map((conn) => {
               const testRes = testResults[conn.id];
               return (
                 <div
@@ -1586,10 +1579,8 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                   className="p-4 sm:px-5 hover:bg-[#F6F9FC] transition-colors space-y-3"
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div className="flex items-start gap-3.5 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#EEF4FB] border border-[#CBD8EA] text-[#0A3C75] flex items-center justify-center shrink-0 mt-0.5">
-                        <Plug className="w-4 h-4" />
-                      </div>
+                    <div className="flex items-start gap-3 min-w-0">
+                      <Plug className="w-5 h-5 text-[#0A3C75] shrink-0 mt-1" />
                       <div className="min-w-0">
                         <div className="flex items-center flex-wrap gap-2">
                           <span className="text-sm font-bold text-slate-900">
@@ -1614,7 +1605,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                           </span>
                         </div>
                         <p className="mt-1 text-xs text-slate-500 line-clamp-1">
-                          <span className="font-semibold text-slate-600">Pemicu:</span>{' '}
+                          <span className="font-semibold text-slate-600">Kata kunci:</span>{' '}
                           {conn.trigger_keywords || '-'}
                         </p>
                         <div className="mt-1 text-[11px] font-mono text-[#0A3C75]/85 truncate max-w-xl">
@@ -1623,7 +1614,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 flex-wrap pl-[54px] lg:pl-0">
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
                       {conn.param_name && (
                         <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden">
                           <span className="px-2.5 py-1.5 text-[10.5px] font-bold text-slate-400 bg-slate-50 border-r border-slate-200">
@@ -1662,17 +1653,23 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                             : startEditApi(conn)
                         }
                         title="Edit API Live"
-                        className="p-2 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-[#0A3C75] hover:border-[#CBD8EA] cursor-pointer"
+                        aria-label="Edit API Live"
+                        className="p-1.5 inline-flex items-center justify-center rounded-lg text-[#0A3C75] hover:bg-[#EEF4FB] transition-colors cursor-pointer"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
+                        <Pencil className="w-4 h-4" strokeWidth={2.2} />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleToggleApi(conn)}
                         title={conn.enabled ? 'Nonaktifkan API' : 'Aktifkan API'}
-                        className="p-2 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-[#0A3C75] hover:border-[#CBD8EA] cursor-pointer"
+                        aria-label={conn.enabled ? 'Nonaktifkan API' : 'Aktifkan API'}
+                        className={`p-1.5 inline-flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                          conn.enabled
+                            ? 'text-emerald-600 hover:bg-emerald-50'
+                            : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600'
+                        }`}
                       >
-                        <Power className="w-3.5 h-3.5" />
+                        <Power className="w-4 h-4" strokeWidth={2.2} />
                       </button>
                       <button
                         type="button"
@@ -1684,15 +1681,16 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                           })
                         }
                         title="Hapus API"
-                        className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-[#F6F9FC] cursor-pointer"
+                        aria-label="Hapus API"
+                        className="p-1.5 inline-flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                       </button>
                     </div>
                   </div>
 
                   {editingApiId === conn.id && (
-                    <div className="ml-0 lg:ml-[54px] p-4 rounded-xl bg-[#F6F9FC] border border-[#CBD8EA] space-y-3">
+                    <div className="p-4 rounded-xl bg-[#F6F9FC] border border-[#CBD8EA] space-y-3">
                       <div className="text-xs font-bold text-[#0A3C75]">
                         Edit Koneksi API Live
                       </div>
@@ -1779,9 +1777,8 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                           type="button"
                           disabled={savingEdit}
                           onClick={() => handleSaveEditApi(conn.id)}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg sleman-btn-primary text-xs font-bold cursor-pointer disabled:opacity-50"
+                          className="px-3.5 py-1.5 rounded-xl sleman-btn-primary text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
-                          <Save className="w-3.5 h-3.5" />
                           {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
                         </button>
                       </div>
@@ -1790,7 +1787,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
 
                   {testRes && (
                     <div
-                      className={`ml-0 lg:ml-[54px] rounded-xl border overflow-hidden ${
+                      className={`rounded-xl border overflow-hidden ${
                         testRes.ok
                           ? 'bg-emerald-50/70 border-emerald-200'
                           : 'bg-red-50/70 border-red-200'
@@ -1838,7 +1835,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
             })}
 
             {/* Static Document / URL / FAQ / Text Items */}
-            {visibleSources.map((src) => {
+            {pagedSources.map((src) => {
               const isExpanded = expandedId === src.id;
               const vis = getSourceVisual(src.type);
               return (
@@ -1848,14 +1845,12 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div
-                      className="flex items-start gap-3.5 min-w-0 flex-1 cursor-pointer"
+                      className="flex items-start gap-3 min-w-0 flex-1 cursor-pointer"
                       onClick={() => setExpandedId(isExpanded ? null : src.id)}
                     >
-                      <div
-                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${vis.iconBox}`}
-                      >
+                      <span className="text-[#0A3C75] shrink-0 mt-1">
                         {vis.icon}
-                      </div>
+                      </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center flex-wrap gap-2">
                           <span className="text-sm font-bold text-slate-900">
@@ -1921,22 +1916,25 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                             : startEditSource(src)
                         }
                         title="Edit judul atau isi sumber"
-                        className="p-2 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-[#0A3C75] hover:border-[#0A3C75] cursor-pointer"
+                        aria-label="Edit judul atau isi sumber"
+                        className="p-1.5 inline-flex items-center justify-center rounded-lg text-[#0A3C75] hover:bg-[#EEF4FB] transition-colors cursor-pointer"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
+                        <Pencil className="w-4 h-4" strokeWidth={2.2} />
                       </button>
                       {src.type === 'url' && (
                         <button
                           type="button"
                           onClick={() => handleResync(src.id)}
                           disabled={resyncingId === src.id}
-                          className="p-2 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-[#0A3C75] hover:border-[#0A3C75] cursor-pointer disabled:opacity-50"
+                          className="p-1.5 inline-flex items-center justify-center rounded-lg text-[#0A3C75] hover:bg-[#EEF4FB] transition-colors cursor-pointer disabled:opacity-50"
                           title="Perbarui ulang konten dari URL"
+                          aria-label="Perbarui ulang konten dari URL"
                         >
                           <RefreshCw
-                            className={`w-3.5 h-3.5 ${
+                            className={`w-4 h-4 ${
                               resyncingId === src.id ? 'animate-spin' : ''
                             }`}
+                            strokeWidth={2.2}
                           />
                         </button>
                       )}
@@ -1949,16 +1947,17 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                             title: src.title,
                           })
                         }
-                        className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-[#F6F9FC] cursor-pointer"
+                        className="p-1.5 inline-flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                         title="Hapus sumber"
+                        aria-label="Hapus sumber"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                       </button>
                     </div>
                   </div>
 
                   {editingSourceId === src.id && (
-                    <div className="mt-3 ml-0 sm:ml-[54px] p-4 rounded-xl bg-[#F6F9FC] border border-[#CBD8EA] space-y-3">
+                    <div className="mt-3 p-4 rounded-xl bg-[#F6F9FC] border border-[#CBD8EA] space-y-3">
                       <div className="text-xs font-bold text-[#0A3C75]">
                         Edit {src.type === 'faq' ? 'FAQ Tanya-Jawab' : 'Sumber Pengetahuan'}
                       </div>
@@ -2048,9 +2047,8 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                           type="button"
                           disabled={savingEdit}
                           onClick={() => handleSaveEditSource(src)}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg sleman-btn-primary text-xs font-bold cursor-pointer disabled:opacity-50"
+                          className="px-3.5 py-1.5 rounded-xl sleman-btn-primary text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
-                          <Save className="w-3.5 h-3.5" />
                           {savingEdit ? 'Menyimpan...' : 'Simpan & Indeks Ulang'}
                         </button>
                       </div>
@@ -2058,7 +2056,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                   )}
 
                   {isExpanded && (
-                    <div className="mt-3 ml-0 sm:ml-[54px] p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto">
+                    <div className="mt-3 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto">
                       {src.raw_content}
                     </div>
                   )}
@@ -2066,6 +2064,36 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
               );
             })}
           </div>
+
+          {totalPages > 1 && (
+            <div className="px-5 py-3 border-t border-slate-100 bg-[#F8FAFD] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <span className="text-slate-500">
+                Halaman <strong className="text-slate-800">{safePage}</strong> dari{' '}
+                <strong className="text-slate-800">{totalPages}</strong> ({combinedItems.length} materi)
+              </span>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  Sebelumnya
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-[#EEF4FB] hover:text-[#0A3C75] disabled:opacity-45 cursor-pointer"
+                >
+                  Berikutnya
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+          </>
         )}
       </div>
 
@@ -2075,9 +2103,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
           <div className="bg-white rounded-2xl border border-slate-300 shadow-2xl w-full max-w-md overflow-hidden">
             <div className="px-5 py-4 bg-[#F6F9FC] border-b border-slate-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#EEF4FB] text-slate-600 flex items-center justify-center shrink-0">
-                  <Trash2 className="w-4 h-4" />
-                </div>
+                <Trash2 className="w-5 h-5 text-red-600 shrink-0" />
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900">
                     {deleteTarget.type === 'api'
@@ -2114,7 +2140,7 @@ export const KnowledgeTab: React.FC<KnowledgeTabProps> = ({
                   type="button"
                   disabled={deletingItem}
                   onClick={confirmDeleteItem}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3C75] hover:bg-[#082F5E] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   {deletingItem ? 'Menghapus...' : 'Ya, Hapus'}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Bot, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { apiRequest } from '../../api';
 import type { Agent } from '../../types';
 
@@ -19,9 +19,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
   const [form, setForm] = useState({
     name: agent.name,
     opd_name: agent.opd_name,
-    description: agent.description,
     system_prompt: agent.system_prompt,
-    tone: agent.tone,
     welcome_message: agent.welcome_message,
     fallback_message: agent.fallback_message,
     escalation_info: agent.escalation_info,
@@ -36,9 +34,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
     setForm({
       name: agent.name,
       opd_name: agent.opd_name,
-      description: agent.description,
       system_prompt: agent.system_prompt,
-      tone: agent.tone,
       welcome_message: agent.welcome_message,
       fallback_message: agent.fallback_message,
       escalation_info: agent.escalation_info,
@@ -48,9 +44,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
   const isDirty =
     form.name !== agent.name ||
     form.opd_name !== agent.opd_name ||
-    form.description !== agent.description ||
     form.system_prompt !== agent.system_prompt ||
-    form.tone !== agent.tone ||
     form.welcome_message !== agent.welcome_message ||
     form.fallback_message !== agent.fallback_message ||
     form.escalation_info !== agent.escalation_info;
@@ -71,16 +65,16 @@ export const BasicTab: React.FC<BasicTabProps> = ({
       errs.name = 'Nama chatbot wajib diisi (minimal 3 karakter).';
     }
     if (form.opd_name.trim().length < 3) {
-      errs.opd_name = 'Nama instansi / OPD wajib diisi (minimal 3 karakter).';
+      errs.opd_name = 'Nama instansi wajib diisi (minimal 3 karakter).';
     }
     if (form.system_prompt.trim().length < 15) {
       errs.system_prompt = 'Instruksi peran AI wajib diisi (minimal 15 karakter).';
     }
     if (form.welcome_message.trim().length < 5) {
-      errs.welcome_message = 'Pesan sambutan awal wajib diisi (minimal 5 karakter).';
+      errs.welcome_message = 'Pesan sambutan wajib diisi (minimal 5 karakter).';
     }
     if (form.fallback_message.trim().length < 5) {
-      errs.fallback_message = 'Pesan jika jawaban belum tersedia wajib diisi (minimal 5 karakter).';
+      errs.fallback_message = 'Pesan jika jawaban tidak ada wajib diisi (minimal 5 karakter).';
     }
     setFieldErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -90,10 +84,8 @@ export const BasicTab: React.FC<BasicTabProps> = ({
       const res = await apiRequest<{ agent: Agent }>(`/api/agents/${agent.id}`, {
         method: 'PUT',
         body: JSON.stringify({
-          ...form,
           name: form.name.trim(),
           opd_name: form.opd_name.trim(),
-          description: form.description.trim(),
           system_prompt: form.system_prompt.trim(),
           welcome_message: form.welcome_message.trim(),
           fallback_message: form.fallback_message.trim(),
@@ -116,21 +108,6 @@ export const BasicTab: React.FC<BasicTabProps> = ({
       noValidate
       className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden"
     >
-      {/* Unified Card Header */}
-      <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-          <Bot className="w-4 h-4" />
-        </div>
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">
-            Profil &amp; Sambutan Chatbot
-          </h3>
-          <p className="text-xs text-slate-500">
-            Atur identitas layanan, cara AI menjawab, serta pesan sambutan dan kontak resmi instansi dalam satu formulir.
-          </p>
-        </div>
-      </div>
-
       {/* Unified Form Body */}
       <div className="p-5 sm:p-6 space-y-6">
         {formError && (
@@ -140,16 +117,11 @@ export const BasicTab: React.FC<BasicTabProps> = ({
           </div>
         )}
 
-        {/* Bagian 1: Identitas Layanan */}
+        {/* Bagian 1: Identitas Chatbot */}
         <section className="space-y-4">
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-[#0A3C75] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
-              1
-            </span>
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0A3C75]">
-              Identitas Layanan
-            </h4>
-          </div>
+          <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0A3C75]">
+            Identitas Chatbot
+          </h4>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -176,7 +148,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Nama Instansi / OPD *
+                Nama Instansi *
               </label>
               <input
                 type="text"
@@ -197,31 +169,13 @@ export const BasicTab: React.FC<BasicTabProps> = ({
               )}
             </div>
           </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Deskripsi Singkat (Opsional)
-            </label>
-            <input
-              type="text"
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="Jelaskan singkat layanan apa yang dibantu oleh chatbot ini..."
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-[#0A3C75] focus:ring-2 focus:ring-[#0A3C75]/15 outline-none"
-            />
-          </div>
         </section>
 
         {/* Bagian 2: Cara Chatbot Menjawab */}
         <section className="pt-5 border-t border-slate-100 space-y-3">
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-[#0A3C75] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
-              2
-            </span>
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0A3C75]">
-              Cara Chatbot Menjawab
-            </h4>
-          </div>
+          <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0A3C75]">
+            Cara Chatbot Menjawab
+          </h4>
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -253,22 +207,17 @@ export const BasicTab: React.FC<BasicTabProps> = ({
 
         {/* Bagian 3: Pesan & Kontak Resmi */}
         <section className="pt-5 border-t border-slate-100 space-y-4">
-          <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-[#0A3C75] text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0">
-              3
-            </span>
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0A3C75]">
-              Pesan &amp; Kontak Resmi
-            </h4>
-          </div>
+          <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0A3C75]">
+            Pesan &amp; Kontak Resmi
+          </h4>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Pesan Sambutan Awal *
+                Pesan Sambutan *
               </label>
               <textarea
-                rows={3}
+                rows={2}
                 value={form.welcome_message}
                 onChange={(e) => {
                   setForm({ ...form, welcome_message: e.target.value });
@@ -294,7 +243,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
                 Kontak Resmi Petugas (Opsional)
               </label>
               <textarea
-                rows={3}
+                rows={2}
                 value={form.escalation_info}
                 onChange={(e) =>
                   setForm({ ...form, escalation_info: e.target.value })
@@ -307,7 +256,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Pesan Jika Jawaban Belum Tersedia *
+              Pesan Jika Jawaban Tidak Ada *
             </label>
             <input
               type="text"
@@ -337,23 +286,18 @@ export const BasicTab: React.FC<BasicTabProps> = ({
       {/* Unified Card Footer */}
       <div className="px-5 sm:px-6 py-4 bg-[#F8FAFD] border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          {isDirty ? (
+          {isDirty && (
             <span className="inline-flex text-xs font-semibold text-[#0A3C75] bg-white border border-[#CBD8EA] px-3 py-1.5 rounded-lg">
               Ada perubahan belum disimpan
-            </span>
-          ) : (
-            <span className="text-xs text-slate-500">
-              Kolom bertanda <span className="font-bold text-slate-700">*</span> wajib diisi.
             </span>
           )}
         </div>
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg sleman-btn-primary text-sm font-bold disabled:opacity-60 cursor-pointer"
+          className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 cursor-pointer"
         >
-          <Save className="w-4 h-4" />
-          <span>{saving ? 'Menyimpan...' : 'Simpan Profil & Sambutan'}</span>
+          {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
         </button>
       </div>
     </form>

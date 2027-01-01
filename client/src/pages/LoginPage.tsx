@@ -76,13 +76,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
             {/* Institutional Navy Masthead (Centered & Symmetrical) */}
             <div className="bg-gradient-to-r from-[#072B56] via-[#0A3C75] to-[#124C8E] text-white">
               <div className="px-6 py-6 flex items-center justify-center gap-4">
-                <div className="w-[54px] h-[54px] rounded-xl bg-white p-1.5 shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
-                  <img
-                    src="/logo-sleman.jpg"
-                    alt="Lambang Pemerintah Kabupaten Sleman"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
+                <img
+                  src="/logo-sleman.jpg"
+                  alt="Lambang Pemerintah Kabupaten Sleman"
+                  className="w-12 h-12 rounded-lg object-contain shrink-0"
+                />
                 <div className="h-11 w-px bg-white/20 shrink-0" />
                 <div className="font-extrabold text-[13px] uppercase tracking-[0.05em] leading-[1.32] text-white text-left">
                   <div>DINAS KOMUNIKASI</div>
@@ -209,7 +207,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
               </form>
 
               <p className="mt-5 pt-4 border-t border-slate-100 text-[11px] text-slate-500 text-center leading-relaxed">
-                Lupa kata sandi atau memerlukan akses akun OPD? Hubungi{' '}
+                Lupa kata sandi atau memerlukan akses akun pengelola? Hubungi{' '}
                 <span className="font-semibold text-slate-700">
                   Super Admin Diskominfo Kab. Sleman
                 </span>

@@ -238,6 +238,7 @@ export interface DashboardOverview {
   };
   activeProvider: string;
   dailyStats?: DailyStat[];
+  agentOptions?: Array<{ id: string; name: string }>;
   agents: Agent[];
   recentMissing: MissingQuestion[];
 }

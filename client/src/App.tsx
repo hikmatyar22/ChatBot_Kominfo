@@ -98,16 +98,23 @@ export function App() {
   const [pendingNav, setPendingNav] = useState<PendingNavigation | null>(null);
 
   const [toast, setToast] = useState<{
+    id: number;
     message: string;
     type: 'success' | 'error';
   } | null>(null);
 
   function notify(message: string, type: 'success' | 'error' = 'success') {
-    setToast({ message, type });
-    setTimeout(() => {
-      setToast((prev) => (prev?.message === message ? null : prev));
-    }, 3600);
+    setToast({ id: Date.now(), message, type });
   }
+
+  useEffect(() => {
+    if (!toast) return;
+    function handleEsc(e: KeyboardEvent) {
+      if (e.key === 'Escape') setToast(null);
+    }
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [toast]);
 
   function refreshMissingBadge() {
     apiRequest<DashboardOverview>('/api/dashboard/overview')
@@ -432,9 +439,7 @@ export function App() {
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
             <div className="px-5 py-4 bg-[#F6F9FC] border-b border-slate-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#EEF4FB] text-[#0A3C75] flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-4 h-4" />
-                </div>
+                <AlertTriangle className="w-5 h-5 text-[#0A3C75] shrink-0" />
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900">
                     Perubahan Belum Disimpan
@@ -481,22 +486,50 @@ export function App() {
         </div>
       )}
 
-      {/* Floating Toast Notification: Distinct Green (Success) vs Red (Error) */}
+      {/* Centered SweetAlert-style Notification Modal */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50">
+        <div
+          key={toast.id}
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setToast(null)}
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
           <div
-            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold ${
-              toast.type === 'error'
-                ? 'bg-red-600 border-red-700 text-white'
-                : 'bg-emerald-700 border-emerald-800 text-white'
-            }`}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-sm p-6 text-center sida-toast-in"
           >
             {toast.type === 'error' ? (
-              <AlertCircle className="w-4 h-4 text-white shrink-0" />
+              <AlertCircle
+                className="w-12 h-12 text-red-600 mx-auto"
+                strokeWidth={1.75}
+              />
             ) : (
-              <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+              <CheckCircle2
+                className="w-12 h-12 text-emerald-600 mx-auto"
+                strokeWidth={1.75}
+              />
             )}
-            <span>{toast.message}</span>
+
+            <h3 className="text-lg font-extrabold text-slate-900 mt-3.5">
+              {toast.type === 'error' ? 'Gagal' : 'Berhasil'}
+            </h3>
+            <p className="text-xs sm:text-[13px] text-slate-600 mt-1.5 leading-relaxed">
+              {toast.message}
+            </p>
+
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setToast(null)}
+              className={`mt-5 w-full py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                toast.type === 'error'
+                  ? 'bg-red-600 hover:bg-red-700 text-white'
+                  : 'sleman-btn-primary'
+              }`}
+            >
+              OK
+            </button>
           </div>
         </div>
       )}

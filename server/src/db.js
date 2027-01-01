@@ -380,7 +380,7 @@ const port = Number(process.env.PORT || 3001);
       enable_router: 1,
       routing_keywords: 'sleman, pemkab, portal sleman, kantor bupati, jam layanan, kalurahan, kapanewon, pengumuman',
       description:
-        'Super Agent utama khusus Website Dinas & Portal Pemerintah Kabupaten Sleman. Menjawab informasi umum Pemkab Sleman, jam layanan, cek status Lapor Sleman (API), dan meneruskan pertanyaan teknis layanan Diskominfo lewat AI Router.',
+        'Chatbot utama Website Dinas & Portal Pemerintah Kabupaten Sleman. Menjawab informasi umum Pemkab Sleman, jam layanan, cek status Lapor Sleman, dan meneruskan pertanyaan teknis layanan Diskominfo.',
       system_prompt:
         'Anda adalah SIDA, Asisten Virtual utama Website Dinas Pemerintah Kabupaten Sleman yang dikelola oleh Diskominfo Sleman. Bantu warga mendapatkan informasi resmi Pemkab secara akurat, sopan, dan mudah dipahami.',
       tone: 'ramah',
@@ -393,7 +393,7 @@ const port = Number(process.env.PORT || 3001);
       widget_config: {
         primaryColor: '#0A3C75',
         headerTitle: 'SIDA — Web Dinas Sleman',
-        headerSubtitle: 'Portal Resmi Pemkab & AI Router',
+        headerSubtitle: 'Layanan Informasi Pemkab Sleman',
         avatarText: 'WS',
         position: 'bottom-right',
         launcherLabel: 'Tanya Web Sleman',
@@ -651,7 +651,7 @@ function ensureDefaultAgenticUpgrades() {
     const portalWidget = JSON.stringify({
       primaryColor: '#0A3C75',
       headerTitle: 'SIDA — Web Dinas Sleman',
-      headerSubtitle: 'Portal Resmi Pemkab & AI Router',
+      headerSubtitle: 'Layanan Informasi Pemkab Sleman',
       avatarText: 'WS',
       position: 'bottom-right',
       launcherLabel: 'Tanya Web Sleman',
@@ -668,7 +668,7 @@ function ensureDefaultAgenticUpgrades() {
            agent_role = 'super',
            enable_router = 1,
            routing_keywords = 'sleman, pemkab, portal sleman, kantor bupati, jam layanan, kalurahan, kapanewon, pengumuman',
-           description = 'Super Agent utama khusus Website Dinas & Portal Pemerintah Kabupaten Sleman. Menjawab informasi umum Pemkab Sleman, jam layanan, cek status Lapor Sleman (API), dan meneruskan pertanyaan teknis layanan Diskominfo lewat AI Router.',
+           description = 'Chatbot utama Website Dinas & Portal Pemerintah Kabupaten Sleman. Menjawab informasi umum Pemkab Sleman, jam layanan, cek status Lapor Sleman, dan meneruskan pertanyaan teknis layanan Diskominfo.',
            welcome_message = 'Halo, ada yang bisa saya bantu? Saya SIDA, asisten virtual Web Dinas Pemkab Sleman. Silakan tanyakan info layanan, jam kerja, atau cek status aduan Lapor Sleman di sini.',
            escalation_info = 'Call Center Pemkab Sleman: (0274) 868405 | Portal Pengaduan: lapor.slemankab.go.id',
            widget_config_json = ?

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Save,
   Plus,
   X,
   Palette,
@@ -227,7 +226,7 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
         <div className="px-4 py-3 rounded-xl bg-[#F6F9FC] border border-[#CBD8EA] flex items-center gap-2.5 text-xs text-[#0A3C75]">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>
-            <strong>Status Tayang sedang Nonaktif:</strong> Widget disembunyikan sementara dari website OPD. Aktifkan kembali pada menu <strong>Chatbot &amp; Pengelola</strong> agar tampil ke warga.
+            <strong>Status Tayang sedang Nonaktif:</strong> Widget disembunyikan sementara dari website layanan. Aktifkan kembali pada menu <strong>Chatbot &amp; Pengelola</strong> agar tampil ke warga.
           </span>
         </div>
       )}
@@ -238,20 +237,18 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
           {/* Card 1: Clean 1-Line Embed Card */}
           <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
             <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                  <Code2 className="w-4 h-4" />
-                </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Code2 className="w-5 h-5 text-[#0A3C75] shrink-0" />
                 <div className="min-w-0">
                   <h3 className="text-sm font-bold text-slate-900">
-                    Pasang di Website OPD (1 Baris Kode)
+                    Kode Pasang Website
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Tempelkan tepat sebelum tag{' '}
+                    Tempelkan kode berikut sebelum{' '}
                     <code className="px-1.5 py-0.5 rounded bg-white border border-slate-200/90 text-[#0A3C75] font-semibold">
                       &lt;/body&gt;
                     </code>{' '}
-                    pada halaman website OPD.
+                    pada HTML website.
                   </p>
                 </div>
               </div>
@@ -295,7 +292,7 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
                 onClick={() => setShowMoreEmbed(!showMoreEmbed)}
                 className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#F6F9FC] hover:bg-[#EEF4FB] border border-slate-200/90 text-xs font-bold text-[#0A3C75] transition-colors cursor-pointer"
               >
-                <span>Opsi Pemasangan Lain (Iframe, REST API &amp; Keamanan Domain)</span>
+                <span>Opsi Lain (Iframe, API &amp; Domain)</span>
                 {showMoreEmbed ? (
                   <ChevronUp className="w-4 h-4 shrink-0" />
                 ) : (
@@ -367,9 +364,8 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
                         type="button"
                         disabled={savingWhitelist}
                         onClick={handleSaveWhitelist}
-                        className="inline-flex items-center gap-1 px-4 py-2 rounded-lg sleman-btn-primary text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
+                        className="px-4 py-2 rounded-xl sleman-btn-primary text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
                       >
-                        <Save className="w-3.5 h-3.5" />
                         {savingWhitelist ? 'Menyimpan...' : 'Simpan'}
                       </button>
                     </div>
@@ -396,18 +392,11 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
             className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden"
           >
             <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                  <Palette className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Penyesuaian Tampilan Widget
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Sesuaikan warna, judul, posisi, dan pertanyaan cepat agar selaras dengan website OPD.
-                  </p>
-                </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Palette className="w-5 h-5 text-[#0A3C75] shrink-0" />
+                <h3 className="text-sm font-bold text-slate-900 truncate">
+                  Tampilan Widget
+                </h3>
               </div>
               <button
                 type="button"
@@ -416,7 +405,7 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#CBD8EA] hover:bg-[#EEF4FB] text-[#0A3C75] text-[11px] font-bold shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
-                Standar Sleman
+                Reset Tampilan
               </button>
             </div>
 
@@ -536,7 +525,7 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Teks Tombol Percakapan *
+                  Teks Tombol Chat *
                 </label>
                 <input
                   type="text"
@@ -582,7 +571,7 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
             {/* Quick Prompts */}
             <div className="pt-2 border-t border-slate-100">
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Tombol Pertanyaan Cepat
+                Pertanyaan Cepat
               </label>
               <div className="space-y-2 mb-2.5">
                 {widget.quickPrompts.map((p, idx) => (
@@ -635,10 +624,9 @@ export const WidgetEmbedTab: React.FC<WidgetEmbedTabProps> = ({
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl sleman-btn-primary text-sm font-bold disabled:opacity-60 cursor-pointer"
+                className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 cursor-pointer"
               >
-                <Save className="w-4 h-4" />
-                <span>{saving ? 'Menyimpan...' : 'Simpan Tampilan Widget'}</span>
+                {saving ? 'Menyimpan...' : 'Simpan Tampilan Widget'}
               </button>
             </div>
           </div>

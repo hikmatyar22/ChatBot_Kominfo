@@ -142,16 +142,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           : undefined
       }
       onClick={onClick}
-      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
         active
           ? 'bg-white text-[#0A3C75] font-bold shadow-[0_6px_18px_rgba(4,24,54,0.24)]'
           : 'text-slate-100/90 hover:bg-white/10 hover:text-white font-medium'
       }`}
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-3 min-w-0">
         <span
-          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-            active ? 'bg-[#EEF4FB] text-[#0A3C75]' : 'bg-white/10 text-white/90'
+          className={`shrink-0 transition-colors ${
+            active ? 'text-[#0A3C75]' : 'text-sky-100/90'
           }`}
         >
           {icon}
@@ -177,13 +177,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Official Diskominfo Kabupaten Sleman Brand Header */}
       <div className="px-4 py-4 border-b border-white/12 flex items-center justify-between gap-2.5 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-xl bg-white p-1.5 shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
-            <img
-              src="/logo-sleman.jpg"
-              alt="Lambang Kabupaten Sleman"
-              className="w-full h-full object-contain"
-            />
-          </div>
+          <img
+            src="/logo-sleman.jpg"
+            alt="Lambang Kabupaten Sleman"
+            className="w-10 h-10 rounded-lg object-contain shrink-0"
+          />
           <div className="min-w-0 font-extrabold text-[12px] uppercase tracking-[0.03em] leading-[1.25] text-white">
             <div>DINAS KOMUNIKASI</div>
             <div>DAN INFORMATIKA</div>
@@ -205,11 +203,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="flex-1 overflow-y-auto px-3.5 pt-3.5 pb-3 space-y-4">
         {/* Group 1: Ringkasan */}
         <div>
-          <div className="px-1.5 mb-1.5 flex items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-100/75 shrink-0">
+          <div className="px-1.5 mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-100/75">
               Ringkasan
             </span>
-            <div className="h-px bg-white/15 flex-1" />
           </div>
           <nav className="space-y-1">
             {renderNavPill({
@@ -224,11 +221,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Group 2: Kelola Chatbot */}
         <div>
-          <div className="px-1.5 mb-1.5 flex items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-100/75 shrink-0">
+          <div className="px-1.5 mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-100/75">
               Kelola Chatbot
             </span>
-            <div className="h-px bg-white/15 flex-1" />
           </div>
           <nav className="space-y-1">
             {isSuperAdmin &&
@@ -255,11 +251,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Group 3: Pemantauan */}
         <div>
-          <div className="px-1.5 mb-1.5 flex items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-100/75 shrink-0">
+          <div className="px-1.5 mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-100/75">
               Pemantauan
             </span>
-            <div className="h-px bg-white/15 flex-1" />
           </div>
           <nav className="space-y-1">
             {monitoringItems.map((item) =>
@@ -277,20 +272,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       </div>
 
-      {/* Compact Account & Actions Footer */}
-      <div className="p-3 border-t border-white/12 space-y-2 shrink-0">
-        <div className="flex items-center gap-2.5 px-1">
-          <div className="w-8 h-8 rounded-lg bg-white/20 border border-white/25 text-white font-bold text-xs flex items-center justify-center shrink-0">
+      {/* Clean Account Footer (Flat, No Nested Boxes) */}
+      <div className="px-4 py-3 border-t border-white/12 space-y-2.5 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-white/15 text-white font-bold text-[11px] flex items-center justify-center shrink-0">
             {initials}
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-xs font-bold text-white truncate">
               {user.name}
             </div>
-            <div className="text-[10.5px] text-sky-100/80 truncate">
+            <div className="text-[10.5px] text-sky-100/75 truncate">
               {isSuperAdmin
-                ? 'Akses penuh seluruh OPD'
-                : user.assigned_agent_name || user.unit || 'Admin Instansi'}
+                ? 'Kelola Semua Layanan'
+                : user.assigned_agent_name || user.unit || 'Admin Layanan'}
             </div>
           </div>
         </div>
@@ -298,9 +293,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={onLogout}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-[#EEF4FB] text-[#0A3C75] text-xs font-bold transition-colors cursor-pointer"
+          className="w-full flex items-center gap-2.5 px-1.5 py-1.5 rounded-lg text-sky-100/90 hover:bg-white/10 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
         >
-          <LogOut className="w-3.5 h-3.5 shrink-0" />
+          <LogOut className="w-4 h-4 shrink-0" />
           <span>Keluar</span>
         </button>
       </div>

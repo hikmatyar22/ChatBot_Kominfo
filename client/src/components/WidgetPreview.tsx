@@ -21,12 +21,9 @@ export const WidgetPreview: React.FC<WidgetPreviewProps> = ({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(10,60,117,0.04)] overflow-hidden">
-      <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/90 flex items-center justify-between gap-2">
+      <div className="sleman-card-header px-5 py-3.5 border-b border-slate-200/90 flex items-center">
         <span className="text-xs font-bold text-slate-800">
-          Pratinjau Langsung Widget
-        </span>
-        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-[#CBD8EA] text-[#0A3C75]">
-          {widget.position === 'bottom-left' ? 'Kiri Bawah' : 'Kanan Bawah'}
+          Pratinjau Widget
         </span>
       </div>
 
@@ -45,7 +42,7 @@ export const WidgetPreview: React.FC<WidgetPreviewProps> = ({
                 {widget.headerTitle || 'SIDA Chatbot'}
               </div>
               <div className="text-[11px] text-white/85 truncate">
-                {widget.headerSubtitle || opdName || 'Asisten Virtual Resmi'}
+                {widget.headerSubtitle || opdName || 'Layanan Informasi Resmi'}
               </div>
             </div>
           </div>

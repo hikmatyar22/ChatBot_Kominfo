@@ -1,12 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Save,
   Cpu,
   RefreshCw,
   CheckCircle2,
   AlertCircle,
-  GitBranch,
-  ArrowUpRight,
   Eye,
   EyeOff,
 } from 'lucide-react';
@@ -51,7 +48,6 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
   onUpdated,
   onNotify,
   onDirtyChange,
-  onOpenAgent,
 }) => {
   const savedProvider: 'ollama' | 'gemini' | 'groq' =
     agent.llm_provider === 'groq' || agent.llm_provider === 'ollama'
@@ -331,10 +327,8 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
       )}
       {/* Card 1: Cara Chatbot Menyusun Jawaban */}
       <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
-        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-            <Cpu className="w-4 h-4" />
-          </div>
+        <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center gap-2.5">
+          <Cpu className="w-5 h-5 text-[#0A3C75] shrink-0" />
           <div>
             <h3 className="text-sm font-bold text-slate-900">
               Penyedia Layanan AI
@@ -547,7 +541,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
                     Mode Fleksibel: Boleh dibantu pengetahuan umum AI jika tidak ada di dokumen
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                    Dokumen &amp; URL OPD tetap diprioritaskan. Jika dimatikan (Mode Ketat), chatbot tidak akan menjawab di luar dokumen.
+                    Dokumen &amp; URL layanan tetap diprioritaskan. Jika dimatikan (Mode Ketat), chatbot tidak akan menjawab di luar dokumen.
                   </p>
                 </div>
                 <input
@@ -679,7 +673,7 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
                     Mode Fleksibel: Boleh dibantu pengetahuan umum Ollama jika tidak ada di dokumen
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                    Dokumen &amp; URL OPD tetap diprioritaskan. Jika dimatikan (Mode Ketat), chatbot hanya menjawab dari dokumen.
+                    Dokumen &amp; URL layanan tetap diprioritaskan. Jika dimatikan (Mode Ketat), chatbot hanya menjawab dari dokumen.
                   </p>
                 </div>
                 <input
@@ -696,99 +690,26 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
         </div>
       </div>
 
-      {/* Card 2: Cakupan Pengetahuan & Pengalihan Lintas OPD */}
-      {form.agent_role === 'super' ? (
-        <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] overflow-hidden">
-          <div className="sleman-card-header px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0">
-                <GitBranch className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Cakupan Pengetahuan Lintas OPD (Portal Utama)
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Portal Utama secara otomatis dapat mengambil jawaban dari seluruh basis pengetahuan chatbot OPD aktif.
-                </p>
-              </div>
+      {/* Lintas Layanan toggle for Super Admin (compact, no duplicate OPD grid or passive box) */}
+      {form.agent_role === 'super' && isSuperAdmin && (
+        <label className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_10px_rgba(10,60,117,0.05)] px-5 py-4 flex items-center justify-between gap-4 cursor-pointer">
+          <div>
+            <div className="text-xs font-bold text-slate-900">
+              Lintas Layanan Aktif (Chatbot Utama)
             </div>
-            {isSuperAdmin && (
-              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-[#CBD8EA] text-xs font-bold text-[#0A3C75] cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  checked={form.enable_router}
-                  onChange={(e) =>
-                    setForm({ ...form, enable_router: e.target.checked })
-                  }
-                  className="w-4 h-4 accent-[#0A3C75] cursor-pointer"
-                />
-                <span>Lintas OPD Aktif</span>
-              </label>
-            )}
-          </div>
-
-          <div className="p-5">
-            {form.enable_router &&
-            agent.connected_specialized_agents &&
-            agent.connected_specialized_agents.length > 0 ? (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-slate-700">
-                    Chatbot OPD Terhubung Otomatis ({agent.connected_specialized_agents.length})
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    Klik untuk membuka pengaturan OPD
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {agent.connected_specialized_agents.map((opd) => (
-                    <button
-                      key={opd.id}
-                      type="button"
-                      onClick={() => onOpenAgent?.(opd.id)}
-                      className="p-3 rounded-xl bg-[#F8FAFD] border border-[#CBD8EA] hover:border-[#0A3C75] hover:bg-[#EEF4FB] text-left transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A3C75] truncate">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#0A3C75] shrink-0" />
-                          <span className="truncate">{opd.name}</span>
-                        </span>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0A3C75] shrink-0" />
-                      </div>
-                      <div className="mt-1 text-[11px] text-slate-500 truncate">
-                        {opd.opd_name} • {opd.source_count || 0} materi resmi
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-500">
-                {form.enable_router
-                  ? 'Belum ada chatbot Khusus OPD aktif yang terhubung. Setelah chatbot OPD ditambahkan, materinya akan otomatis tercakup di sini.'
-                  : 'Pencarian lintas OPD sedang dinonaktifkan. Portal Utama hanya membaca dokumen miliknya sendiri.'}
-              </p>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-[#CBD8EA] bg-[#F6F9FC] px-5 py-4 flex items-start gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#0A3C75] text-white flex items-center justify-center shrink-0 mt-0.5">
-            <GitBranch className="w-4 h-4" />
-          </div>
-          <div className="text-xs text-slate-600 leading-relaxed">
-            <div className="font-bold text-slate-900">
-              Cakupan Layanan:{' '}
-              <span className="text-[#0A3C75]">
-                Chatbot Khusus OPD (Basis Pengetahuan Terisolasi)
-              </span>
-            </div>
-            <p className="mt-0.5 text-[11.5px] text-slate-500">
-              Chatbot ini hanya menjawab berdasarkan materi milik {agent.opd_name}. Seluruh materinya otomatis dapat dirujuk oleh Portal Utama Pemkab Sleman.
+            <p className="text-[11.5px] text-slate-500 mt-0.5">
+              Otomatis mengambil jawaban dari seluruh chatbot instansi yang aktif.
             </p>
           </div>
-        </div>
+          <input
+            type="checkbox"
+            checked={form.enable_router}
+            onChange={(e) =>
+              setForm({ ...form, enable_router: e.target.checked })
+            }
+            className="w-4 h-4 accent-[#0A3C75] shrink-0 cursor-pointer"
+          />
+        </label>
       )}
 
       <div className="flex items-center justify-end gap-3">
@@ -800,10 +721,9 @@ export const ConfigTab: React.FC<ConfigTabProps> = ({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg sleman-btn-primary text-sm font-bold disabled:opacity-60 cursor-pointer"
+          className="px-5 py-2.5 rounded-xl sleman-btn-primary text-xs font-bold disabled:opacity-60 cursor-pointer"
         >
-          <Save className="w-4 h-4" />
-          <span>{saving ? 'Menyimpan...' : 'Simpan Pengaturan AI'}</span>
+          {saving ? 'Menyimpan...' : 'Simpan Pengaturan AI'}
         </button>
       </div>
     </form>

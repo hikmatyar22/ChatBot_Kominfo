@@ -72,7 +72,18 @@ function buildLast7DaysStats(scopedAgentId = null) {
 
 router.get('/overview', requireAuth, (req, res) => {
   const isSuper = normalizeRole(req.user?.role) === 'super_admin';
-  const scopedAgentId = isSuper ? null : req.user?.assigned_agent_id || '__none__';
+  const requestedAgentId = req.query.agentId ? String(req.query.agentId).trim() : null;
+  const scopedAgentId = isSuper ? requestedAgentId || null : req.user?.assigned_agent_id || '__none__';
+
+  const agentOptions = isSuper
+    ? db
+        .prepare(
+          `SELECT id, name FROM agents
+           ORDER BY CASE WHEN agent_role = 'super' THEN 0 ELSE 1 END, created_at ASC`
+        )
+        .all()
+        .map((a) => ({ id: a.id, name: a.name }))
+    : [];
   const p = scopedAgentId ? [scopedAgentId] : [];
   const wAgent = scopedAgentId ? 'WHERE agent_id = ?' : '';
   const andAgent = scopedAgentId ? 'AND agent_id = ?' : '';
@@ -199,6 +210,7 @@ router.get('/overview', requireAuth, (req, res) => {
     },
     activeProvider: settings.llm_provider,
     dailyStats,
+    agentOptions,
     agents: agentsSummary,
     recentMissing,
   });
